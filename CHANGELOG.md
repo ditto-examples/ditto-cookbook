@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Clarify the replication guarantee in guide 5.24 and plugin 1.40.1. Explain how the guarantee applies per priority when using subscription priorities in SDK 5.3.0 and later.
+
 - Publish the Ditto Agent Skills as the `ditto` Claude Code plugin through a `ditto-cookbook` marketplace (`.claude-plugin/marketplace.json`).
 - Add four Skills to the `ditto` plugin (1.1.0): `sdk-setup` (DittoConfig, `Ditto.open`, authentication, system parameters, sync start and stop, shutdown, transports, presence, production security), `testing` (local-store and multi-peer tests), `audit` (a review workflow with `scan.py`, a dependency-free scanner for known anti-patterns in Dart, JavaScript, TypeScript, Swift, and Kotlin), and `guide` (searches the complete best practices guide, which now ships with the plugin through a symbolic link that Claude Code copies into installed plugins).
 - Add an eval suite for `claude plugin eval` (`plugins/ditto/evals/`) that checks Skill triggering, answers, and that the Skills stay out of unrelated SQL work.

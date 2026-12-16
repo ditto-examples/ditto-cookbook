@@ -193,7 +193,7 @@ Subscription scope is a trade-off. Too broad wastes resources; too narrow can le
 
 Ditto can relay documents through intermediate devices that are not directly connected to each other. Ditto's [multi-hop sync documentation](https://docs.ditto.live/home/glossary#multi-hop-sync) states that an intermediate device **can only relay documents it has in its local store**: if its subscription is too narrow, it does not store certain documents and cannot pass them on (see [A relay forwards only the documents that it holds](../knowledge/observations/subscriptions-and-replication.md#a-relay-forwards-only-the-documents-that-it-holds)).
 
-The same limit applies to transactions: a device connected only through a relay with narrower subscriptions can receive only part of a multi-document transaction (see [Transactions and Sync](transactions.md#transactions-and-sync) for an example).
+The same limit applies to transactions: a device connected only through a relay with narrower subscriptions can receive only part of a multi-document transaction (see [Transactions and Sync](transactions.md#transactions-and-sync) for an example). On SDK 5.3.0 and later, check [subscription priorities](https://docs.ditto.live/sdk/latest/sync/subscription-priority) at each hop as well. The [replication documentation](https://docs.ditto.live/sdk/latest/crud/transactions#replication-of-changes-from-transactions) defines atomicity separately for each priority.
 
 **✅ DO:**
 - Give devices in the same role the same subscriptions, so that each of them can serve the others.
