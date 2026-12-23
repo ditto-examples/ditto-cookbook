@@ -1,22 +1,22 @@
 # Ditto on Swift
 
-This page shows how to apply the guide with the Swift SDK, DittoSwift 5.2.0: the API calls, the patterns for SwiftUI, Swift concurrency, and the app lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [JavaScript](javascript.md), and [Kotlin](kotlin.md).
+This page shows how to apply the guide with the Swift SDK, DittoSwift 5.3.1: the API calls, the patterns for SwiftUI, Swift concurrency, and the app lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [JavaScript](javascript.md), and [Kotlin](kotlin.md).
 
-Every example imports the SDK with `import DittoSwift` (and `Foundation`, `SwiftUI`, or `UIKit` where it uses them). Placeholders such as `"YOUR_DATABASE_ID"`, `fetchAuthToken()`, and `showError(_:)` stand for values and code from your own app. The examples were built against DittoSwift 5.2.0 in the Swift 5 language mode and run against real stores on macOS and in the iOS simulator.
+Every example imports the SDK with `import DittoSwift` (and `Foundation`, `SwiftUI`, or `UIKit` where it uses them). Placeholders such as `"YOUR_DATABASE_ID"`, `fetchAuthToken()`, and `showError(_:)` stand for values and code from your own app. The examples were built against DittoSwift 5.3.1 in the Swift 5 language mode and run against real stores on macOS and in the iOS simulator.
 
 ## Installing the Swift SDK
 
-DittoSwift 5.2.0 has the following requirements:
+DittoSwift 5.3.1 has the following requirements:
 
 | Item | Requirement |
 |---|---|
 | iOS | 15 or later |
 | Mac Catalyst | 15 or later |
 | macOS | 12 or later (AppKit) |
-| Architectures | arm64 only: the package has `ios-arm64`, `ios-arm64-simulator`, `ios-arm64-maccatalyst`, and `macos-arm64` slices (Intel Macs and tvOS are no longer supported since SDK 5.1) |
+| Architectures | arm64 only: the package has `ios-arm64`, `ios-arm64-simulator`, `ios-arm64-maccatalyst`, and `macos-arm64` slices (no Intel Macs, no tvOS) |
 | Package manager | Swift Package Manager, from `https://github.com/getditto/DittoSwiftPackage` (product `DittoSwift`) |
 
-Pin the SDK version, so that every developer and CI build uses the same release. In Xcode, choose the dependency rule **Exact Version** `5.2.0`; in a `Package.swift`:
+Pin the SDK version, so that every developer and CI build uses the same release. In Xcode, choose the dependency rule **Exact Version** `5.3.1`; in a `Package.swift`:
 
 ```swift
 // swift-tools-version:5.9
@@ -26,8 +26,8 @@ let package = Package(
     name: "OrdersFeature",
     platforms: [.iOS(.v15), .macOS(.v12)],
     dependencies: [
-        // or from: "5.2.0" to accept compatible 5.x updates
-        .package(url: "https://github.com/getditto/DittoSwiftPackage", exact: "5.2.0"),
+        // or from: "5.3.1" to accept compatible 5.x updates
+        .package(url: "https://github.com/getditto/DittoSwiftPackage", exact: "5.3.1"),
     ],
     targets: [
         .target(name: "OrdersFeature", dependencies: [
@@ -83,8 +83,8 @@ func openFromSynchronousCode() throws -> Ditto {
 | `databaseID` | `String` | `DittoConfig.defaultDatabaseID()` | |
 | `connect` | `DittoConfigConnect` | `.smallPeersOnly(privateKey: nil)` | `.server(url: URL)` (a `URL`, not a string) or `.smallPeersOnly(privateKey: String?)` |
 | `persistenceDirectory` | `URL?` | `nil` | `nil` uses a directory inside `Ditto.defaultRootDirectory`; `ditto.absolutePersistenceDirectory` returns the directory in use |
-| `encryptionKey` (SDK 5.2+) | `DittoEncryptionKey?` | `nil` | `try DittoEncryptionKey.raw(keyBytes)` with exactly 32 bytes |
-| `systemParameters` (SDK 5.2+) | `[String: DittoSystemParameterValue]` | `[:]` | Literals work: `["DQL_STRICT_MODE": false]`. An unknown name or a wrong type makes `Ditto.open` throw `DittoError.validationError(reason: .invalidDittoConfig(...))` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
+| `encryptionKey` | `DittoEncryptionKey?` | `nil` | `try DittoEncryptionKey.raw(keyBytes)` with exactly 32 bytes |
+| `systemParameters` | `[String: DittoSystemParameterValue]` | `[:]` | Literals work: `["DQL_STRICT_MODE": false]`. An unknown name or a wrong type makes `Ditto.open` throw `DittoError.validationError(reason: .invalidDittoConfig(...))` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
 | `experimental` | `DittoConfigExperimental` | | Holds only the deprecated `passphrase` |
 
 ```swift
@@ -143,7 +143,7 @@ Pass sync scopes the same way, so that they are in effect before sync starts (se
 import DittoSwift
 import Foundation
 
-// ✅ GOOD: Pass sync scopes in the configuration on every open (SDK 5.2+),
+// ✅ GOOD: Pass sync scopes in the configuration on every open,
 // so that they are in effect before sync starts.
 let scopedConfig = DittoConfig(
     databaseID: "YOUR_DATABASE_ID",
@@ -236,7 +236,7 @@ func loadOrdersOpeningEachTime() async throws -> [[String: Any?]] {
 }
 ```
 
-> **Note (SDK 5.1.0 and 5.2.0):** In our testing, `Ditto.open` and `Ditto.openSync` on a directory that the same process has open threw `DittoError.storeError(reason: .persistenceDirectoryLocked(message:))` after about 1 second, on macOS and in the iOS simulator ("File already locked ... Multiple Ditto instances cannot run at the same time within the same working directory"); see [In Swift, opening an open directory again fails after about a second](../../knowledge/observations/swift-sdk.md#in-swift-opening-an-open-directory-again-fails-after-about-a-second). After the last reference to the first instance was released, the directory opened again within about 70 ms.
+> **Note (SDK 5.3.1):** In our testing, `Ditto.open` and `Ditto.openSync` on a directory that the same process has open threw `DittoError.storeError(reason: .persistenceDirectoryLocked(message:))` after about 1 second, on macOS and in the iOS simulator ("File already locked ... Multiple Ditto instances cannot run at the same time within the same working directory"); see [In Swift, opening an open directory again fails after about a second](../../knowledge/observations/swift-sdk.md#in-swift-opening-an-open-directory-again-fails-after-about-a-second). After the last reference to the first instance was released, the directory opened again within about 70 ms.
 
 **SwiftUI previews and tests**: give previews and each test their own `persistenceDirectory` (for example a new directory in `FileManager.default.temporaryDirectory`), so that they never open the directory of the running app or of another test.
 
@@ -272,7 +272,7 @@ final class DittoService: Sendable {
 
         // 2. Open the single shared instance. System parameters are not
         //    persisted, so pass them on every open; Ditto applies them before
-        //    it starts (SDK 5.2+).
+        //    it starts.
         var parameters: [String: DittoSystemParameterValue] = [:]
         if enableStrictMode { parameters["DQL_STRICT_MODE"] = true }
         let ditto = try await Ditto.open(config: DittoConfig(
@@ -342,37 +342,26 @@ func ensureIndexes(_ ditto: Ditto) async {
 
 ## Authentication in Swift
 
-Set the handler with `ditto.auth?.expirationHandler = { ditto, timeUntilExpiration in ... }`. `ditto.auth` is `nil` in small-peers-only mode. The handler is an `async` closure that cannot throw; `timeUntilExpiration` is a `TimeInterval` in seconds, and Ditto calls the handler with `0` right after sync starts when the device is not authenticated yet. `ditto.auth?.login(token:provider:completion:)` reports its outcome to the completion handler as `(clientInfo: String?, error: DittoError?)`; **it does not throw**. When the server rejects the token or cannot be reached, `error` is `DittoError.authenticationError(reason: .failedToAuthenticate)`. Wrap it in a continuation to await it. `clientInfo` contains the optional `clientInfo` JSON returned by your webhook. The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
+Set the handler with `ditto.auth?.expirationHandler = { ditto, timeUntilExpiration in ... }`. `ditto.auth` is `nil` in small-peers-only mode. The handler is an `async` closure that cannot throw; `timeUntilExpiration` is a `TimeInterval` in seconds, and Ditto calls the handler with `0` right after sync starts when the device is not authenticated yet. `try await ditto.auth?.login(token:provider:)` returns the optional `clientInfo` JSON of your webhook. **It throws `DittoError.authenticationError(reason:)` when the server rejects the token or cannot be reached**: the reason is `.credentialsRejected` or `.retryableOrUnknown`, each with a message and the webhook's optional `clientInfoJSON` (see [In Swift, login throws when it cannot reach the server](../../knowledge/observations/swift-sdk.md#in-swift-login-throws-when-it-cannot-reach-the-server)). The variant with a completion handler is deprecated. The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
 
 ```swift
 import DittoSwift
 
-// ✅ GOOD: Production login that reports failures. login() calls its completion
-// handler; it does not throw.
-func login(_ ditto: Ditto, token: String, provider: String) async -> DittoError? {
-    await withCheckedContinuation { continuation in
-        guard let auth = ditto.auth else {
-            continuation.resume(returning: nil) // small-peers-only: nothing to log in to
-            return
-        }
-        auth.login(token: token, provider: provider) { _, error in
-            continuation.resume(returning: error)
-        }
-    }
-}
-
-// The expiration handler cannot throw: catch everything inside.
+// ✅ GOOD: Production login that reports failures. The expiration handler
+// cannot throw: catch everything inside.
 // fetchAuthToken() and showError(_:) stand for your app's own code.
 func refreshCredentials(_ ditto: Ditto) async {
     do {
         let token = try await fetchAuthToken() // from your identity provider or backend
-        if let error = await login(ditto, token: token, provider: "YOUR_PROVIDER_NAME") {
-            showError(error) // the webhook rejected the token, or the server is unreachable
-        }
+        _ = try await ditto.auth?.login(token: token, provider: "YOUR_PROVIDER_NAME")
+    } catch DittoError.authenticationError(reason: .credentialsRejected) {
+        showError(SignInAgain()) // a retry with the same token fails again
     } catch {
-        showError(error) // for example, fetchAuthToken() failed
+        showError(error) // no token, or the server is unreachable: worth retrying
     }
 }
+
+struct SignInAgain: Error {}
 
 func configureAuthentication(_ ditto: Ditto) {
     ditto.auth?.expirationHandler = { ditto, timeUntilExpiration in
@@ -390,11 +379,10 @@ import DittoSwift
 // ✅ GOOD (development only): The development provider and Portal token.
 func configureDevelopmentAuthentication(_ ditto: Ditto, developmentToken: String) {
     ditto.auth?.expirationHandler = { ditto, _ in
-        await withCheckedContinuation { continuation in
-            ditto.auth?.login(token: developmentToken, provider: .development) { _, error in
-                if let error { showError(error) }
-                continuation.resume()
-            }
+        do {
+            _ = try await ditto.auth?.login(token: developmentToken, provider: .development)
+        } catch {
+            showError(error)
         }
     }
 }
@@ -403,12 +391,12 @@ func configureDevelopmentAuthentication(_ ditto: Ditto, developmentToken: String
 ```swift
 import DittoSwift
 
-// ❌ BAD: The completion handler ignores the error, so a rejected token or an
+// ❌ BAD: try? discards the error, so a rejected token or an
 // unreachable server goes unnoticed, and the app silently stops syncing.
 func configureAuthenticationBadly(_ ditto: Ditto) {
     ditto.auth?.expirationHandler = { ditto, _ in
         guard let token = try? await fetchAuthToken() else { return }
-        ditto.auth?.login(token: token, provider: "YOUR_PROVIDER_NAME") { _, _ in }
+        _ = try? await ditto.auth?.login(token: token, provider: "YOUR_PROVIDER_NAME")
     }
 }
 ```
@@ -446,7 +434,7 @@ func signOut(_ ditto: Ditto, orderSync: OrderSync, storeID: String, lastCommitID
 }
 ```
 
-To remove the whole local store of a signed-out user instead, cancel everything, release the last reference to the instance, and call `try Ditto.deleteStore(databaseID:persistenceDirectory:)` (SDK 5.2+); it throws `persistenceDirectoryLocked` while the store is still open (see [Closing Ditto in Swift](#closing-ditto-in-swift)).
+To remove the whole local store of a signed-out user instead, cancel everything, release the last reference to the instance, and call `try Ditto.deleteStore(databaseID:persistenceDirectory:)`; it throws `persistenceDirectoryLocked` while the store is still open (see [Closing Ditto in Swift](#closing-ditto-in-swift)).
 
 ## Sync and the App Lifecycle in Swift
 
@@ -530,7 +518,7 @@ struct OrdersScene: Scene {
 
 ## Closing Ditto in Swift
 
-**DittoSwift 5.2.0 has no `close()` method.** The 5.2.0 release notes announce `Ditto.close()` for Swift, but the SwiftPM package 5.2.0 does not contain it: `ditto.close()` and `Ditto.close(ditto)` do not compile (see [In Swift 5.2.0, Ditto has no close() method](../../knowledge/observations/swift-sdk.md#in-swift-520-ditto-has-no-close-method)). A `Ditto` instance shuts down when its **last strong reference is released**, in its `deinit`:
+**DittoSwift 5.3.1 has no `close()` method.** The 5.2.0 release notes announce `Ditto.close()` for Swift, but the SwiftPM package does not contain it: `ditto.close()` and `Ditto.close(ditto)` do not compile (see [In Swift, Ditto has no close() method](../../knowledge/observations/swift-sdk.md#in-swift-ditto-has-no-close-method)). A `Ditto` instance shuts down when its **last strong reference is released**, in its `deinit`:
 
 | Object | How to release | Notes |
 |---|---|---|
@@ -544,17 +532,17 @@ struct OrdersScene: Scene {
 | Connection request handler | `ditto.presence.connectionRequestHandler = nil` | |
 | Custom log callback | `DittoLogger.setCustomLogCallback(nil)` | Applies to the whole process and stays installed after an instance shuts down |
 
-`registerObserver` and `registerSubscription` are `@discardableResult`, so code that ignores the returned object compiles without a warning, but **the registration keeps running**: in our testing with SDK 5.1.0 and 5.2.0, an observer and a subscription whose returned objects had been deallocated kept their entries in `ditto.store.observers` and `ditto.sync.subscriptions`, the observer kept being called, and the subscription kept syncing (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)). Keep every returned object and cancel it. The elements of `ditto.store.observers` and `ditto.sync.subscriptions` are other objects than the ones that the registration returned (`==` but not `===`), and `cancel()` on them stops the registration.
+`registerObserver` and `registerSubscription` are `@discardableResult`, so code that ignores the returned object compiles without a warning, but **the registration keeps running**: in our testing, an observer and a subscription whose returned objects had been deallocated kept their entries in `ditto.store.observers` and `ditto.sync.subscriptions`, the observer kept being called, and the subscription kept syncing (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)). Keep every returned object and cancel it. The elements of `ditto.store.observers` and `ditto.sync.subscriptions` are other objects than the ones that the registration returned (`==` but not `===`), and `cancel()` on them stops the registration.
 
-What happens when the last reference to `Ditto` goes, in our testing with SDK 5.1.0 and 5.2.0 (see [In Swift, releasing the last reference shuts Ditto down at once](../../knowledge/observations/swift-sdk.md#in-swift-releasing-the-last-reference-shuts-ditto-down-at-once)):
+What happens when the last reference to `Ditto` goes, in our testing (see [In Swift, releasing the last reference shuts Ditto down at once](../../knowledge/observations/swift-sdk.md#in-swift-releasing-the-last-reference-shuts-ditto-down-at-once)):
 
 - **The instance shuts down at once**, even while the app still holds `store`, `sync`, or `presence`.
 - **The release waits for open transactions**: the thread that releases the reference blocks in `deinit` until every open transaction has finished, also beyond `Ditto.deinitTimeoutSeconds` (default `10`). A transaction that took 15 more seconds kept the release waiting for 15 seconds, and then committed, with `Ditto.shouldWaitForCleanupOnClose` at its default (`false`) and at `true`. Release on a background thread, or end transactions first, so that the main thread does not freeze.
-- **The release does not wait for other in-flight calls**: on 5.2.0, 192 to 199 of 200 writes that nobody awaited threw `useAfterCloseError` instead of being stored (see [In Swift 5.2.0, writes in flight fail when the instance is released](../../knowledge/observations/swift-sdk.md#in-swift-520-writes-in-flight-fail-when-the-instance-is-released)). Await your writes first.
-- **Calls afterwards fail or end the process**: `store.execute` and `store.transaction` throw `DittoError.useAfterCloseError(message:)` on 5.2.0 (on 5.1.0, `store.execute` ends the process), and `registerObserver`, `registerSubscription`, `sync.start()`, and `presence.graph` end the process with a Swift `Fatal error` (see [In Swift, calls after the instance is released throw or end the process](../../knowledge/observations/swift-sdk.md#in-swift-calls-after-the-instance-is-released-throw-or-end-the-process)). Make the object that owns `Ditto` outlive everything that uses it.
+- **The release does not wait for writes that wait behind a transaction**: 195 to 199 of 200 such writes threw `useAfterCloseError` instead of being stored (see [In Swift, writes that wait behind a transaction fail when the instance is released](../../knowledge/observations/swift-sdk.md#in-swift-writes-that-wait-behind-a-transaction-fail-when-the-instance-is-released)). Await your writes first.
+- **Calls afterwards fail or end the process**: `store.execute` and `store.transaction` throw `DittoError.useAfterCloseError(message:)`, and `registerObserver`, `registerSubscription`, `sync.start()`, and `presence.graph` end the process with a Swift `Fatal error` (see [In Swift, calls after the instance is released throw or end the process](../../knowledge/observations/swift-sdk.md#in-swift-calls-after-the-instance-is-released-throw-or-end-the-process)). Make the object that owns `Ditto` outlive everything that uses it.
 - **The directory can be opened again** within about 70 ms after the release.
 
-Before you release Ditto at a point where data must reach another device, wait with a timeout until Ditto Server has confirmed the last write (see [Resource Cleanup and Shutdown](../setup-and-lifecycle.md#resource-cleanup-and-shutdown)). `commitID` is a `UInt64`, and `synced_up_to_local_commit_id` in the result row is an `Int`. Give each read its own deadline: in our testing on a device connected to a peer in another process, a read of `system:data_sync_info` sometimes never completed (4 of 25 runs on SDK 5.2.0, 1 of 10 on 5.1.0), and later reads of it did not complete either (see [In Swift, a read of system:data_sync_info can stop responding](../../knowledge/observations/swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding)). A stuck read cannot be cancelled, so the helper below stops waiting for it instead:
+Before you release Ditto at a point where data must reach another device, wait with a timeout until Ditto Server has confirmed the last write (see [Resource Cleanup and Shutdown](../setup-and-lifecycle.md#resource-cleanup-and-shutdown)). `commitID` is a `UInt64`, and `synced_up_to_local_commit_id` in the result row is an `Int`. Give each read its own deadline: in our testing on a device connected to a peer in another process, a read of `system:data_sync_info` sometimes never completed (8 of 21 runs), and later reads of it did not complete either (see [In Swift, a read of system:data_sync_info can stop responding](../../knowledge/observations/swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding)). A stuck read cannot be cancelled, so the helper below stops waiting for it instead:
 
 ```swift
 import DittoSwift
@@ -775,7 +763,7 @@ func evictInBatches(_ ditto: Ditto, cutoff: String) async throws -> Int {
 }
 ```
 
-**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE (SDK 5.1+)](../indexing-and-performance.md#advise-sdk-51) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
+**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE](../indexing-and-performance.md#advise) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
 
 ```swift
 import DittoSwift
@@ -810,14 +798,13 @@ func profileQuery(_ ditto: Ditto, query: String, arguments: [String: Any?]) asyn
 }
 ```
 
-**Execution model**: `execute` is an `async` method of a non-isolated class, so a call from the main actor suspends there, and the query runs off the main thread. A write that must wait for the write lock, however, **occupies one thread of Swift's cooperative thread pool while it waits**. In our testing with SDK 5.1.0 and 5.2.0 on a Mac with 14 cores, 14 or more writes started at once while a read-write transaction was open stopped the transaction and every task of the process; 13 were fine, and without a transaction 200 concurrent writes finished in about 50 to 210 ms (see [In Swift, 14 concurrent writes during an open transaction stop the process](../../knowledge/observations/swift-sdk.md#in-swift-14-concurrent-writes-during-an-open-transaction-stop-the-process)). A device with fewer cores has a smaller pool. Write in sequence from one task, or put many writes into one transaction, instead of starting one task per write (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution) and [Transactions in Swift](#transactions-in-swift)).
+**Execution model**: `execute` is an `async` method of a non-isolated class, so a call from the main actor suspends there, and the query runs off the main thread. A write that waits for an open transaction does not hold a thread of Swift's cooperative thread pool: in our testing on a Mac with 14 cores, 200 writes waited for a transaction, and all of them completed after it (see [In Swift, 200 writes can wait for an open transaction](../../knowledge/observations/swift-sdk.md#in-swift-200-writes-can-wait-for-an-open-transaction)). Still, each statement is a commit of its own, so write many documents with one statement or in one transaction instead of starting one task per write (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution) and [Transactions in Swift](#transactions-in-swift)).
 
 ```swift
 import DittoSwift
 
-// ❌ BAD: One task per write. Each write that waits for the write lock holds a
-// thread of the cooperative pool; with a transaction open, enough of them stop
-// every task in the process.
+// ❌ BAD: One task and one commit per document: slower than one statement, and
+// an error leaves an unknown part of the batch stored.
 func importOrdersConcurrently(_ ditto: Ditto, orders: [[String: Any?]]) async throws {
     try await withThrowingTaskGroup(of: Void.self) { group in
         for order in orders {
@@ -876,7 +863,7 @@ func saveExportPath(_ ditto: Ditto) async throws {
 }
 ```
 
-How other Swift values were stored, in our testing with SDK 5.1.0 and 5.2.0 (see [In Swift, a Date argument is stored as an object](../../knowledge/observations/swift-sdk.md#in-swift-a-date-argument-is-stored-as-an-object)):
+How other Swift values were stored, in our testing (see [In Swift, a Date argument is stored as an object](../../knowledge/observations/swift-sdk.md#in-swift-a-date-argument-is-stored-as-an-object)):
 
 | Swift value | Stored as | Read back as |
 |---|---|---|
@@ -889,7 +876,7 @@ How other Swift values were stored, in our testing with SDK 5.1.0 and 5.2.0 (see
 | `Date` | **object** `{"__type": "date_epoch_timestamp", "__value": 1700000000.123}` | a dictionary, not a time that DQL can compare |
 | `Decimal`, `URL` | **object** of their internal fields | a dictionary |
 | `Double.nan`, `Double.infinity`, `Character`, `Substring` | the write throws `.queryArgumentsInvalid` | |
-| `NSNumber(value: true)` | boolean (5.2.0); **integer `1` on 5.1.0** | `Bool` (5.2.0), `Int` (5.1.0) |
+| `NSNumber(value: true)` | boolean | `Bool` |
 
 `nil` in a dictionary argument is stored as `null`, so the field is present and no longer matches `IS MISSING` (see [MISSING and NULL](../dql.md#missing-and-null)). To leave a field out, leave its key out. Convert dates to an ISO 8601 string with `utcTimestamp()` (see [IDs and Timestamps in Swift](#ids-and-timestamps-in-swift)), decimals to a string or to integer cents, and URLs to `absoluteString`:
 
@@ -924,7 +911,7 @@ func saveVisit(_ ditto: Ditto, id: String, note: String?, startedAt: Date, fee: 
 | `mutatedDocumentIDs()` | `[DittoDocumentID]` | IDs of documents changed by a write; `id.stringValue` for a string ID, `id.value` for any |
 | `commitID` | `UInt64?` | ID of the local commit for a mutating statement; `nil` for reads |
 
-Values inside `item.value` are `Any?`: cast them (`as? String`, `as? Int`, `as? [String: Any?]`, `as? [Any?]`), and read nested objects as `[String: Any?]`. Read floating-point numbers with `as? NSNumber` and `doubleValue`, or decode the row with `JSONDecoder`: a value such as `12.5` comes back as `Float`, so `as? Double` returns `nil` for it, while `0.1` comes back as `Double` (see [In Swift, item.value returns a Float for values that fit in 32 bits](../../knowledge/observations/swift-sdk.md#in-swift-itemvalue-returns-a-float-for-values-that-fit-in-32-bits)). In our testing with SDK 5.1.0 and 5.2.0, results stayed readable after the instance that produced them had shut down (see [In Swift, query result values are copies that outlive the instance](../../knowledge/observations/swift-sdk.md#in-swift-query-result-values-are-copies-that-outlive-the-instance)). Still, copy what you need into your own model values and let the result go; do not keep `DittoQueryResult` or `DittoQueryResultItem` objects in view state or caches.
+Values inside `item.value` are `Any?`: cast them (`as? String`, `as? Int`, `as? [String: Any?]`, `as? [Any?]`), and read nested objects as `[String: Any?]`. Read floating-point numbers with `as? NSNumber` and `doubleValue`, or decode the row with `JSONDecoder`: a value such as `12.5` comes back as `Float`, so `as? Double` returns `nil` for it, while `0.1` comes back as `Double` (see [In Swift, item.value returns a Float for values that fit in 32 bits](../../knowledge/observations/swift-sdk.md#in-swift-itemvalue-returns-a-float-for-values-that-fit-in-32-bits)). In our testing, results stayed readable after the instance that produced them had shut down (see [In Swift, query result values are copies that outlive the instance](../../knowledge/observations/swift-sdk.md#in-swift-query-result-values-are-copies-that-outlive-the-instance)). Still, copy what you need into your own model values and let the result go; do not keep `DittoQueryResult` or `DittoQueryResultItem` objects in view state or caches.
 
 ```swift
 import DittoSwift
@@ -1214,6 +1201,27 @@ func switchStore(_ ditto: Ditto, current: [DittoSyncSubscription], newStoreID: S
 
 `ditto.sync.subscriptions` returns the active subscriptions; `queryString`, `queryArguments` (`nil` for a subscription without arguments), and `queryArgumentsJSONData` can be read from them (see [In Swift, a subscription without arguments has nil queryArguments](../../knowledge/observations/swift-sdk.md#in-swift-a-subscription-without-arguments-has-nil-queryarguments)). Two registrations of the same query and arguments are two entries, and each one must be cancelled.
 
+**Priority**: pass `options: DittoSyncSubscriptionOptions(priority: ...)` with `.high`, `.normal` (the default), `.low`, or `.bulk`. `subscription.priority` returns the priority that you requested. The rules are in [Subscription priority](../sync-and-subscriptions.md#subscription-priority).
+
+```swift
+import DittoSwift
+
+// ✅ GOOD: Orders come before the product images that nobody waits for.
+func subscribeByUrgency(_ ditto: Ditto, storeID: String) throws -> [DittoSyncSubscription] {
+    [
+        try ditto.sync.registerSubscription(
+            query: "SELECT * FROM orders WHERE storeId = :storeId",
+            arguments: ["storeId": storeID],
+            options: DittoSyncSubscriptionOptions(priority: .high)
+        ),
+        try ditto.sync.registerSubscription(
+            query: "SELECT * FROM productImages",
+            options: DittoSyncSubscriptionOptions(priority: .bulk)
+        ),
+    ]
+}
+```
+
 **Upload status**: one lightweight observer of `system:data_sync_info` per screen, which updates the view only when the derived state changes, and the writes whose `commitID` it tracks (see [Monitoring Sync Status](../sync-and-subscriptions.md#monitoring-sync-status)):
 
 ```swift
@@ -1289,7 +1297,7 @@ func saveSettings(_ ditto: Ditto, settings: [String: Any?]) async throws -> UInt
 }
 ```
 
-**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN (SDK 5.1+)](../data-modeling.md#separate-collections-with-join-sdk-51)).
+**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN](../data-modeling.md#separate-collections-with-join)).
 
 ```swift
 import DittoSwift
@@ -1517,7 +1525,7 @@ With `@Observable` (iOS 17 and macOS 14), the model works the same way: keep the
 - Do slow work in a handler on the main queue: the next result waits for the handler, and so does the UI (see [Backpressure in Swift](#backpressure-in-swift)).
 - Create an observer per list row; observe the list once and pass values down.
 
-> **Note (SDK 5.1.0 and 5.2.0):** In our testing, an observer whose `DittoStoreObserver` object had been deallocated kept being called, and stayed in `ditto.store.observers`, until it was cancelled through that list (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)). The registration methods are `@discardableResult`, so the compiler does not warn about the mistake below.
+> **Note (SDK 5.3.1):** In our testing, an observer whose `DittoStoreObserver` object had been deallocated kept being called, and stayed in `ditto.store.observers`, until it was cancelled through that list (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)). The registration methods are `@discardableResult`, so the compiler does not warn about the mistake below.
 
 ```swift
 import DittoSwift
@@ -1549,7 +1557,7 @@ func watchOrderCount(_ ditto: Ditto, onCount: @escaping @Sendable (Int) -> Void)
 | Dropping the `DittoStoreObserver` does not cancel the observer | Always call `observer.cancel()`; `isCancelled` tells whether it was |
 | `ditto.store.observers` lists other objects than the registration returned (`==` but not `===`) | Compare with `==`, or use the list to cancel what was lost |
 
-An `AsyncStream` adapts an observer to Swift concurrency. Its `onTermination` cancels the observer, so a SwiftUI `.task` that consumes the stream cancels the observer when the view disappears. `onTermination` runs when the iterating task is cancelled or when the stream is released, not when a loop merely ends with `break` or `return`, so create the stream inside the task that iterates it. In our testing with SDK 5.2.0, cancelling the consuming task cancelled the observer and removed it from `ditto.store.observers` (see [In Swift, an AsyncStream around an observer cancels it when its task ends](../../knowledge/observations/swift-sdk.md#in-swift-an-asyncstream-around-an-observer-cancels-it-when-its-task-ends)):
+An `AsyncStream` adapts an observer to Swift concurrency. Its `onTermination` cancels the observer, so a SwiftUI `.task` that consumes the stream cancels the observer when the view disappears. `onTermination` runs when the iterating task is cancelled or when the stream is released, not when a loop merely ends with `break` or `return`, so create the stream inside the task that iterates it. In our testing, cancelling the consuming task cancelled the observer and removed it from `ditto.store.observers` (see [In Swift, an AsyncStream around an observer cancels it when its task ends](../../knowledge/observations/swift-sdk.md#in-swift-an-asyncstream-around-an-observer-cancels-it-when-its-task-ends)):
 
 ```swift
 import DittoSwift
@@ -1604,7 +1612,7 @@ struct OpenOrdersStreamView: View {
 
 ### Backpressure in Swift
 
-`registerObserver(..., handler:)` **waits for the handler to return** before it delivers the next result, and delivers the latest state then: in our testing with SDK 5.1.0 and 5.2.0, a handler that blocked its queue for 500 ms while 10 updates arrived 50 ms apart was called for 3 states (0, 4, and 10), one at a time (see [In Swift, a store observer's handler waits for the previous one](../../knowledge/observations/swift-sdk.md#in-swift-a-store-observers-handler-waits-for-the-previous-one)). A handler that starts a `Task` and returns at once gets every state, and the tasks overlap: 11 calls, up to 10 tasks at the same time. Keep handlers on the main queue short, and give asynchronous work explicit backpressure (see [Backpressure (SDK 5.1+)](../observers.md#backpressure-sdk-51)).
+`registerObserver(..., handler:)` **waits for the handler to return** before it delivers the next result, and delivers the latest state then: in our testing, a handler that blocked its queue for 500 ms while 10 updates arrived 50 ms apart was called for 3 states (0, 4, and 10), one at a time (see [In Swift, a store observer's handler waits for the previous one](../../knowledge/observations/swift-sdk.md#in-swift-a-store-observers-handler-waits-for-the-previous-one)). A handler that starts a `Task` and returns at once gets every state, and the tasks overlap: 11 calls, up to 10 tasks at the same time. Keep handlers on the main queue short, and give asynchronous work explicit backpressure (see [Backpressure](../observers.md#backpressure)).
 
 ```swift
 import DittoSwift
@@ -1704,7 +1712,7 @@ There is no separate experimental observer API in Swift: `handler:` and `handler
 
 ### Diffing results in Swift
 
-`DittoDiffer().diff(_:)` takes `[DittoQueryResultItem]` and returns a `DittoDiff` with `insertions`, `deletions`, and `updates` (`IndexSet`s) and `moves` (`[(from: Int, to: Int)]`). Keep one `DittoDiffer` per observer: it remembers the previous result. Project `_id` in a diffed query: on SDK 5.2.0, observer rows of a query that did not project it had no `_id` in our testing (see [On SDK 5.2.0, observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#on-sdk-520-observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). `DittoDiffer` only accepts items produced by Ditto: `DittoQueryResultItem` is a `final` class without a public initializer (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
+`DittoDiffer().diff(_:)` takes `[DittoQueryResultItem]` and returns a `DittoDiff` with `insertions`, `deletions`, and `updates` (`IndexSet`s) and `moves` (`[(from: Int, to: Int)]`). Keep one `DittoDiffer` per observer: it remembers the previous result. Project `_id` in a diffed query: observer rows of a query that did not project it had no `_id` in our testing (see [Observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). `DittoDiffer` only accepts items produced by Ditto: `DittoQueryResultItem` is a `final` class without a public initializer (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
 
 ```swift
 import DittoSwift
@@ -1880,7 +1888,7 @@ Use the SwiftUI template of Instruments, or `Self._printChanges()` inside `body`
 
 ## Transactions in Swift
 
-Run statements through `tx.execute(query:arguments:)`, never through `ditto.store.execute`: a write through `ditto.store.execute` inside a read-write transaction never returns, and blocks every later write, and a read-write transaction started inside another one never returns either. `tx.store` is `ditto.store` itself, so `tx.store.execute` is the same mistake. In our testing with SDK 5.1.0 and 5.2.0, reads through `ditto.store.execute` and read-only transactions inside a transaction did return, and saw only committed data (see [In Swift, store.execute writes and nested read-write transactions inside a transaction do not return](../../knowledge/observations/swift-sdk.md#in-swift-storeexecute-writes-and-nested-read-write-transactions-inside-a-transaction-do-not-return)). The rules are in [Transaction Rules](../transactions.md#transaction-rules).
+Run statements through `tx.execute(query:arguments:)`, never through `ditto.store.execute`: a write through `ditto.store.execute` inside a read-write transaction never returns, and blocks every later write, and a read-write transaction started inside another one never returns either. `tx.store` is `ditto.store` itself, so `tx.store.execute` is the same mistake. In our testing, reads through `ditto.store.execute` and read-only transactions inside a transaction did return, and saw only committed data (see [In Swift, store.execute writes and nested read-write transactions inside a transaction do not return](../../knowledge/observations/swift-sdk.md#in-swift-storeexecute-writes-and-nested-read-write-transactions-inside-a-transaction-do-not-return)). The rules are in [Transaction Rules](../transactions.md#transaction-rules).
 
 `DittoStore.transaction` has two forms:
 
@@ -2021,13 +2029,13 @@ func checkout(_ ditto: Ditto, orderID: String, chargeCard: () async throws -> Vo
 }
 ```
 
-**Concurrent writes while a transaction is open**: each `store.execute` write that waits for the transaction holds a thread of Swift's cooperative pool. Once every thread of the pool waits, the transaction cannot resume after its next `await`, and every task of the process stops; in our testing on a 14-core Mac, 14 waiting writes were enough, on 5.1.0 and 5.2.0 (see [In Swift, 14 concurrent writes during an open transaction stop the process](../../knowledge/observations/swift-sdk.md#in-swift-14-concurrent-writes-during-an-open-transaction-stop-the-process)). Phones have fewer cores. Do not start a task per write; write in sequence, or put the writes in the transaction:
+**Concurrent writes while a transaction is open** wait until it ends and then run one after another, without stopping other tasks (see [In Swift, 200 writes can wait for an open transaction](../../knowledge/observations/swift-sdk.md#in-swift-200-writes-can-wait-for-an-open-transaction)). Tasks that you start separately have no guaranteed order, and an error in a task that nobody awaits is lost, so write in sequence from one place, or put the writes in the transaction:
 
 ```swift
 import DittoSwift
 
-// ❌ BAD: A transaction, and one detached task per incoming scan. If enough
-// scans arrive while the transaction runs, the transaction and the app stop.
+// ❌ BAD: A transaction, and one detached task per incoming scan. The scans have
+// no guaranteed order, and nobody learns that a write failed.
 func recordScansConcurrently(_ ditto: Ditto, scans: [[String: Any?]]) {
     Task.detached {
         try await ditto.store.transaction(hint: "recount") { tx in
@@ -2474,7 +2482,7 @@ func markReadyBadly(_ ditto: Ditto, orderID: String) async throws {
 
 ## Transports and Presence in Swift
 
-`DittoTransportConfig` is a value type. Change it with `ditto.updateTransportConfig { config in ... }`, which starts from the current configuration; never assign a new `DittoTransportConfig()`, which has every transport disabled (a newly opened instance has Bluetooth LE, LAN, and AWDL enabled; in our testing with SDK 5.1.0 and 5.2.0 on macOS and the iOS simulator, see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
+`DittoTransportConfig` is a value type. Change it with `ditto.updateTransportConfig { config in ... }`, which starts from the current configuration; never assign a new `DittoTransportConfig()`, which has every transport disabled (a newly opened instance has Bluetooth LE, LAN, and AWDL enabled; in our testing on macOS and the iOS simulator, see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
 
 ```swift
 import DittoSwift
@@ -2514,7 +2522,7 @@ import DittoSwift
 
 // ✅ GOOD: A hub that serves up to 12 TCP clients. The limit is part of the
 // hub's configuration, so it is applied on every open, before sync starts
-// (SDK 5.2+).
+//.
 func hubConfig(connect: DittoConfigConnect) -> DittoConfig {
     DittoConfig(
         databaseID: "YOUR_DATABASE_ID",
@@ -2535,7 +2543,7 @@ func startHub(_ ditto: Ditto) throws {
 }
 ```
 
-**Transport conditions and permissions (SDK 5.1+)**: Swift reports why a transport is not working through `DittoDelegate.dittoTransportConditionDidChange(ditto:condition:subsystem:)`, with conditions such as `.BleDisabled`, `.NoBleCentralPermission`, and `.AppInBackground`, delivered on `ditto.delegateEventQueue`. iOS shows the Bluetooth and local network prompts by itself, from the `Info.plist` descriptions (see [Diagnosing transport problems (SDK 5.1+)](../setup-and-lifecycle.md#diagnosing-transport-problems-sdk-51)). `ditto.delegate` is a strong reference, so set it back to `nil` when the delegate's owner goes away.
+**Transport conditions and permissions**: Swift reports why a transport is not working through `DittoDelegate.dittoTransportConditionDidChange(ditto:condition:subsystem:)`, with conditions such as `.BleDisabled`, `.NoBleCentralPermission`, and `.AppInBackground`, delivered on `ditto.delegateEventQueue`. iOS shows the Bluetooth and local network prompts by itself, from the `Info.plist` descriptions (see [Diagnosing transport problems](../setup-and-lifecycle.md#diagnosing-transport-problems)). `ditto.delegate` is a strong reference, so set it back to `nil` when the delegate's owner goes away.
 
 ```swift
 import DittoSwift
@@ -2616,7 +2624,7 @@ struct PeerList: View {
 }
 ```
 
-**Incoming connections**: `ditto.presence.connectionRequestHandler` is an `async` closure that receives each `DittoConnectionRequest` and returns `.allow` or `.deny`; set it to `nil` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)). A handler that has not answered after 10 seconds is rejected, also when it answers `.allow` later (in our testing with SDK 5.1.0 and 5.2.0; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)).
+**Incoming connections**: `ditto.presence.connectionRequestHandler` is an `async` closure that receives each `DittoConnectionRequest` and returns `.allow` or `.deny`; set it to `nil` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)). A handler that has not answered after 10 seconds is rejected, also when it answers `.allow` later (in our testing; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)).
 
 ```swift
 import DittoSwift
@@ -2651,7 +2659,7 @@ func configureDittoLogging() {
 }
 ```
 
-`DittoLogger.setCustomLogCallback(_:)` receives the log events that Ditto emits. It applies to the whole process, and in our testing with SDK 5.2.0 it kept receiving lines after an instance had shut down and from the next instance (see [In Swift, the custom log callback stays installed after an instance shuts down](../../knowledge/observations/swift-sdk.md#in-swift-the-custom-log-callback-stays-installed-after-an-instance-shuts-down)). Install it once at startup, and remove it with `setCustomLogCallback(nil)`.
+`DittoLogger.setCustomLogCallback(_:)` receives the log events that Ditto emits. It applies to the whole process, and in our testing it kept receiving lines after an instance had shut down and from the next instance (see [In Swift, the custom log callback stays installed after an instance shuts down](../../knowledge/observations/swift-sdk.md#in-swift-the-custom-log-callback-stays-installed-after-an-instance-shuts-down)). Install it once at startup, and remove it with `setCustomLogCallback(nil)`.
 
 ```swift
 import DittoSwift
@@ -2688,7 +2696,7 @@ func exportDittoLogs(to directory: URL) async throws -> URL {
 }
 ```
 
-A support bundle (SDK 5.2+) is created with DQL and fetched like any other attachment (see [Support bundles (SDK 5.2+)](../logging-and-observability.md#support-bundles-sdk-52)):
+A support bundle is created with DQL and fetched like any other attachment (see [Support bundles](../logging-and-observability.md#support-bundles)):
 
 ```swift
 import DittoSwift
@@ -2987,7 +2995,7 @@ func withTestDitto<T>(
         databaseID: "00000000-0000-4000-8000-000000000001",
         connect: .smallPeersOnly(),
         persistenceDirectory: directory,
-        // The same parameters as the app's DittoConfig (SDK 5.2+).
+        // The same parameters as the app's DittoConfig.
         systemParameters: systemParameters
     ))
     func shutDown() {
@@ -3157,30 +3165,30 @@ func concurrentEditsOfDifferentLineItemsBothSurvive() async throws {
 The behavior below differs from the other SDKs or is easy to miss. Each item links to its observation; the observations that are specific to the Swift SDK are collected on [Swift SDK Behavior](../../knowledge/observations/swift-sdk.md).
 
 **Opening and shutting down**:
-- **Note (SDK 5.2.0):** DittoSwift 5.2.0 has no `Ditto.close()`, although the 5.2.0 release notes announce it; an instance shuts down when its last strong reference is released (see [In Swift 5.2.0, Ditto has no close() method](../../knowledge/observations/swift-sdk.md#in-swift-520-ditto-has-no-close-method)).
-- **Note (SDK 5.1.0 and 5.2.0):** releasing the last reference shuts the instance down at once, even while `store`, `sync`, or `presence` are still referenced, and the release waits for open transactions (see [In Swift, releasing the last reference shuts Ditto down at once](../../knowledge/observations/swift-sdk.md#in-swift-releasing-the-last-reference-shuts-ditto-down-at-once)).
-- **Note (SDK 5.1.0 and 5.2.0):** after the release, some calls throw `useAfterCloseError` and others end the process with a `Fatal error`; on 5.1.0, `store.execute` also ends the process (see [In Swift, calls after the instance is released throw or end the process](../../knowledge/observations/swift-sdk.md#in-swift-calls-after-the-instance-is-released-throw-or-end-the-process)).
-- **Note (SDK 5.2.0):** writes in flight when the instance is released fail with `useAfterCloseError` (see [In Swift 5.2.0, writes in flight fail when the instance is released](../../knowledge/observations/swift-sdk.md#in-swift-520-writes-in-flight-fail-when-the-instance-is-released)).
-- **Note (SDK 5.1.0 and 5.2.0):** opening a directory that the same process has open throws `persistenceDirectoryLocked` after about 1 second (see [In Swift, opening an open directory again fails after about a second](../../knowledge/observations/swift-sdk.md#in-swift-opening-an-open-directory-again-fails-after-about-a-second)).
+- **Note (SDK 5.3.1):** DittoSwift 5.3.1 has no `Ditto.close()`, although the 5.2.0 release notes announce it; an instance shuts down when its last strong reference is released (see [In Swift, Ditto has no close() method](../../knowledge/observations/swift-sdk.md#in-swift-ditto-has-no-close-method)).
+- **Note (SDK 5.3.1):** releasing the last reference shuts the instance down at once, even while `store`, `sync`, or `presence` are still referenced, and the release waits for open transactions (see [In Swift, releasing the last reference shuts Ditto down at once](../../knowledge/observations/swift-sdk.md#in-swift-releasing-the-last-reference-shuts-ditto-down-at-once)).
+- **Note (SDK 5.3.1):** after the release, some calls throw `useAfterCloseError` and others end the process with a `Fatal error` (see [In Swift, calls after the instance is released throw or end the process](../../knowledge/observations/swift-sdk.md#in-swift-calls-after-the-instance-is-released-throw-or-end-the-process)).
+- **Note (SDK 5.3.1):** writes that wait behind a transaction when the instance is released fail with `useAfterCloseError` (see [In Swift, writes that wait behind a transaction fail when the instance is released](../../knowledge/observations/swift-sdk.md#in-swift-writes-that-wait-behind-a-transaction-fail-when-the-instance-is-released)).
+- **Note (SDK 5.3.1):** opening a directory that the same process has open throws `persistenceDirectoryLocked` after about 1 second (see [In Swift, opening an open directory again fails after about a second](../../knowledge/observations/swift-sdk.md#in-swift-opening-an-open-directory-again-fails-after-about-a-second)).
 
 **Observers and results**:
-- **Note (SDK 5.1.0 and 5.2.0):** a dropped `DittoStoreObserver` or `DittoSyncSubscription` keeps running; `registerObserver` and `registerSubscription` are `@discardableResult` (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)).
-- **Note (SDK 5.1.0 and 5.2.0):** `handler:` waits for the handler to return before the next result, so a slow handler on `.main` delays both the updates and the UI; a handler that starts a `Task` gets every result, and the tasks overlap. The default `deliverOn` is `.main`, and handlers cannot throw (see [In Swift, a store observer's handler waits for the previous one](../../knowledge/observations/swift-sdk.md#in-swift-a-store-observers-handler-waits-for-the-previous-one)).
+- **Note (SDK 5.3.1):** a dropped `DittoStoreObserver` or `DittoSyncSubscription` keeps running; `registerObserver` and `registerSubscription` are `@discardableResult` (see [In Swift, dropped observer and subscription objects keep running](../../knowledge/observations/swift-sdk.md#in-swift-dropped-observer-and-subscription-objects-keep-running)).
+- **Note (SDK 5.3.1):** `handler:` waits for the handler to return before the next result, so a slow handler on `.main` delays both the updates and the UI; a handler that starts a `Task` gets every result, and the tasks overlap. The default `deliverOn` is `.main`, and handlers cannot throw (see [In Swift, a store observer's handler waits for the previous one](../../knowledge/observations/swift-sdk.md#in-swift-a-store-observers-handler-waits-for-the-previous-one)).
 - An `AsyncStream` around an observer cancels it when the consuming task ends (see [In Swift, an AsyncStream around an observer cancels it when its task ends](../../knowledge/observations/swift-sdk.md#in-swift-an-asyncstream-around-an-observer-cancels-it-when-its-task-ends)).
 - `item.value` is a dictionary copy, and results stay readable after the instance shuts down (see [In Swift, query result values are copies that outlive the instance](../../knowledge/observations/swift-sdk.md#in-swift-query-result-values-are-copies-that-outlive-the-instance)).
 
 **DQL and values**:
-- **Note (SDK 5.1.0 and 5.2.0):** on a device connected to a peer in another process, a read of `system:data_sync_info` sometimes never completes, and later reads of it do not either; give each read a deadline (see [In Swift, a read of system:data_sync_info can stop responding](../../knowledge/observations/swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding)).
+- **Note (SDK 5.3.1):** on a device connected to a peer in another process, a read of `system:data_sync_info` sometimes never completes, and later reads of it do not either; give each read a deadline (see [In Swift, a read of system:data_sync_info can stop responding](../../knowledge/observations/swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding)).
 - `execute` and the registrations throw a `DittoError` at once for an invalid or unsupported statement (see [In Swift, invalid DQL throws from the registration call](../../knowledge/observations/swift-sdk.md#in-swift-invalid-dql-throws-from-the-registration-call)).
-- **Note (SDK 5.1.0 and 5.2.0):** a float that a 32-bit float represents exactly, such as `12.5`, reads back from `item.value` as `Float`, so `as? Double` is `nil`; use `as? NSNumber` or `JSONDecoder` (see [In Swift, item.value returns a Float for values that fit in 32 bits](../../knowledge/observations/swift-sdk.md#in-swift-itemvalue-returns-a-float-for-values-that-fit-in-32-bits)).
-- **Note (SDK 5.1.0 and 5.2.0):** a `Date` argument is stored as an object, `Decimal` and `URL` become objects of their fields, `UUID` becomes an uppercase string, `Data` comes back as `[UInt8]`, and `NaN`, infinity, `Character`, and `Substring` make the write throw; on 5.1.0, `NSNumber(value: true)` is stored as `1` (see [In Swift, a Date argument is stored as an object](../../knowledge/observations/swift-sdk.md#in-swift-a-date-argument-is-stored-as-an-object)).
+- **Note (SDK 5.3.1):** a float that a 32-bit float represents exactly, such as `12.5`, reads back from `item.value` as `Float`, so `as? Double` is `nil`; use `as? NSNumber` or `JSONDecoder` (see [In Swift, item.value returns a Float for values that fit in 32 bits](../../knowledge/observations/swift-sdk.md#in-swift-itemvalue-returns-a-float-for-values-that-fit-in-32-bits)).
+- **Note (SDK 5.3.1):** a `Date` argument is stored as an object, `Decimal` and `URL` become objects of their fields, `UUID` becomes an uppercase string, `Data` comes back as `[UInt8]`, and `NaN`, infinity, `Character`, and `Substring` make the write throw (see [In Swift, a Date argument is stored as an object](../../knowledge/observations/swift-sdk.md#in-swift-a-date-argument-is-stored-as-an-object)).
 - `queryArguments` of a subscription without arguments is `nil` (see [In Swift, a subscription without arguments has nil queryArguments](../../knowledge/observations/swift-sdk.md#in-swift-a-subscription-without-arguments-has-nil-queryarguments)).
 
 **Transactions**:
-- **Note (SDK 5.1.0 and 5.2.0):** a write through `ditto.store.execute`, and a read-write transaction, inside a read-write transaction never return, and later writes wait as well (see [In Swift, store.execute writes and nested read-write transactions inside a transaction do not return](../../knowledge/observations/swift-sdk.md#in-swift-storeexecute-writes-and-nested-read-write-transactions-inside-a-transaction-do-not-return)).
-- **Note (SDK 5.1.0 and 5.2.0):** as many concurrent writes as the cooperative thread pool has threads (14 on a 14-core Mac), started while a read-write transaction is open, stop the transaction and every task of the process (see [In Swift, 14 concurrent writes during an open transaction stop the process](../../knowledge/observations/swift-sdk.md#in-swift-14-concurrent-writes-during-an-open-transaction-stop-the-process)).
+- **Note (SDK 5.3.1):** a write through `ditto.store.execute`, and a read-write transaction, inside a read-write transaction never return, and later writes wait as well (see [In Swift, store.execute writes and nested read-write transactions inside a transaction do not return](../../knowledge/observations/swift-sdk.md#in-swift-storeexecute-writes-and-nested-read-write-transactions-inside-a-transaction-do-not-return)).
+- **Note (SDK 5.3.1):** writes that wait for an open transaction do not hold threads of the cooperative thread pool; 200 of them did not stop the transaction or other tasks (see [In Swift, 200 writes can wait for an open transaction](../../knowledge/observations/swift-sdk.md#in-swift-200-writes-can-wait-for-an-open-transaction)).
 - A transaction scope must return `.commit`, `.rollback`, or a value; a scope that returns nothing does not compile (see [Transactions in Swift](#transactions-in-swift)).
 
 **Authentication and logging**:
-- `login(token:provider:completion:)` reports failure to its completion handler and does not throw; `sync.start()` throws `expirationHandlerMissing` for a server connection without an expiration handler, and `logout(cleanup:)` runs its synchronous cleanup before it returns (see [In Swift, login reports failure to its completion handler](../../knowledge/observations/swift-sdk.md#in-swift-login-reports-failure-to-its-completion-handler)).
+- `login(token:provider:)` throws `DittoError.authenticationError` when it fails; `sync.start()` throws `expirationHandlerMissing` for a server connection without an expiration handler, and `logout(cleanup:)` runs its synchronous cleanup before it returns (see [In Swift, login throws when it cannot reach the server](../../knowledge/observations/swift-sdk.md#in-swift-login-throws-when-it-cannot-reach-the-server)).
 - The custom log callback stays installed for the whole process (see [In Swift, the custom log callback stays installed after an instance shuts down](../../knowledge/observations/swift-sdk.md#in-swift-the-custom-log-callback-stays-installed-after-an-instance-shuts-down)).

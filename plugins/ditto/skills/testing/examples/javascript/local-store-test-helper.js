@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, Node.js test runner)
+// Ditto SDK: 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, Node.js test runner)
 // A local-store test helper and the skeleton of a test file. Run with:
 //   node --test local-store-test-helper.js
 // What each test checks, as DQL and expected results, is in
@@ -27,7 +27,7 @@ export async function openTestDitto(t, { systemParameters = {}, configure } = {}
       databaseID: '00000000-0000-4000-8000-000000000001',
       connect: { mode: 'smallPeersOnly' },
       persistenceDirectory: directory,
-      // The same parameters as the app's DittoConfig (SDK 5.2+).
+      // The same parameters as the app's DittoConfig.
       systemParameters,
     }),
   );

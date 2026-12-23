@@ -1,4 +1,4 @@
-// Store observer anti-patterns for Ditto SDK 5.2.0 (Flutter, ditto_live 5.2.0).
+// Store observer anti-patterns for Ditto SDK 5.3.1 (Flutter, ditto_live 5.3.1).
 //
 // Every example compiles, but leaks memory, never cleans up, throws at
 // runtime, or rebuilds far more UI than needed. The corrected versions are in
@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 
 /// ❌ BAD: onChange only. Every result is also queued in the unconsumed
 /// `changes` stream and stays in memory for the lifetime of the observer, so
-/// memory use grows with every update (Note (SDK 5.1.0 and 5.2.0)).
+/// memory use grows with every update (Note (SDK 5.3.1)).
 StoreObserver observeOrdersWithCallbackOnly(
   Ditto ditto,
   void Function(int) onCount,

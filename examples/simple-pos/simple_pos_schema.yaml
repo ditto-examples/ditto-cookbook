@@ -1,5 +1,5 @@
 # ============================================================================
-# Ditto Database Schema: Minimal POS + KDS Application (Ditto SDK 5.2)
+# Ditto Database Schema: Minimal POS + KDS Application (Ditto SDK 5.3)
 # ============================================================================
 #
 # Data model for a combined Point-of-Sale (POS) and Kitchen Display System
@@ -347,11 +347,9 @@ collections:
 #   idx_orders_storeId_createdAt    ON orders (storeId, createdAt DESC)
 #   idx_menuItems_storeId_category  ON menuItems (storeId, category)
 #
-# Composite indexes are SDK 5.1+: equality fields first, then the range or
-# sort field. On SDK 5.1.0, an index that mixes ASC and DESC keys returns
-# results in the wrong order; on that release, use (storeId, createdAt). The soft-delete condition coalesce(isDeleted, false) = false
-# cannot use an index by itself; it is applied as a filter after the storeId
-# index scan.
+# Composite indexes list equality fields first, then the range or sort field.
+# The soft-delete condition coalesce(isDeleted, false) = false cannot use an
+# index by itself; it is applied as a filter after the storeId index scan.
 #
 # ============================================================================
 

@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Flutter package ditto_live)
+// Ditto SDK: 5.3.1 (Flutter package ditto_live)
 //
 // Services that own the subscriptions and run evictions on a schedule.
 //

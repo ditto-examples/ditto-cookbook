@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0, React 19): Lazy attachment loading
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1, React 19): Lazy attachment loading
 //
 // PATTERNS DEMONSTRATED:
 // 1. ✅ Subscriptions sync tokens only; blobs are fetched explicitly

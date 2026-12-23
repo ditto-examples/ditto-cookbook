@@ -1,4 +1,4 @@
-// Recommended subscription patterns for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Recommended subscription patterns for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Rules:
 // - A subscription query is SELECT * FROM <collection> [WHERE <condition>].
@@ -9,7 +9,7 @@
 //   15 minutes.
 // - Keep every DittoSyncSubscription and cancel() it when its data is no longer
 //   relevant: registerSubscription is @discardableResult, and a dropped
-//   subscription keeps syncing (Note (SDK 5.1.0 and 5.2.0)). Cancelling does
+//   subscription keeps syncing (Note (SDK 5.3.1)). Cancelling does
 //   not delete local data.
 // - UI filters, search, tabs, and sorting change local observers, not
 //   subscriptions.

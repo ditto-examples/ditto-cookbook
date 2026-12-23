@@ -5,9 +5,9 @@ How concurrent writes from several devices merge: registers, maps, and removals 
 **In brief**
 
 - Of two concurrent writes to a register, the one written later by the device clocks wins, whichever reaches the other devices first. Writing a value that did not change is still a new write, and it overwrites an earlier concurrent edit from another device. An older time written later therefore replaces a newer one, while a map with a key per writer keeps both ([The later write wins by when it was written, not when it arrived](#the-later-write-wins-by-when-it-was-written-not-when-it-arrived), [An older time written later replaces a newer one, while a key per writer keeps both](#an-older-time-written-later-replaces-a-newer-one-while-a-key-per-writer-keeps-both), [Rewriting an unchanged value overwrites concurrent edits](#rewriting-an-unchanged-value-overwrites-concurrent-edits)).
-- Removing or replacing an object, or deleting a document, does not remove a key that another device wrote concurrently: the key stays, with its value or as `null` ([The merge table held on SDK 5.1.0 and 5.2.0](#the-merge-table-held-on-sdk-510-and-520), [A key added concurrently survives a later removal as null](#a-key-added-concurrently-survives-a-later-removal-as-null)).
+- Removing or replacing an object, or deleting a document, does not remove a key that another device wrote concurrently: the key stays, with its value or as `null` ([The merge table of the guide held](#the-merge-table-of-the-guide-held), [A key added concurrently survives a later removal as null](#a-key-added-concurrently-survives-a-later-removal-as-null)).
 - Merges work field by field: values written together in a transaction mix with another device's later edit, and a long string keeps only one device's edit ([Fields written in one transaction still merge field by field](#fields-written-in-one-transaction-still-merge-field-by-field), [A text field keeps only one of two concurrent edits](#a-text-field-keeps-only-one-of-two-concurrent-edits)).
-- A counter, a map keyed by ID, and an audit log keyed by timestamp kept every change from three offline devices, and a randomized test with four to six devices, also with SDK releases mixed, always converged, and in the documents that no deletion or upsert touched, no increment or latest write was lost. Peers on 5.0.3, 5.1.0, and 5.2.0 merged concurrent edits as on a single release ([With three offline devices, counters and maps keep every change](#with-three-offline-devices-counters-and-maps-keep-every-change), [A randomized merge test always converged](#a-randomized-merge-test-always-converged), [Peers on different releases merged to the same documents](#peers-on-different-releases-merged-to-the-same-documents)).
+- A counter, a map keyed by ID, and an audit log keyed by timestamp kept every change from three offline devices, and a randomized test with four to six devices, also with SDK releases mixed, always converged, and in the documents that no deletion or upsert touched, no increment or latest write was lost. Peers on mixed releases merged concurrent edits as peers on a single release ([With three offline devices, counters and maps keep every change](#with-three-offline-devices-counters-and-maps-keep-every-change), [A randomized merge test always converged](#a-randomized-merge-test-always-converged), [Peers on different releases merged to the same documents](#peers-on-different-releases-merged-to-the-same-documents)).
 - Each device evaluates conditions and arithmetic on the documents it holds: a conditional update is not a lock, a bulk `UPDATE` misses documents that other devices added, `reg = reg + 1` on six connected devices kept only 101 to 129 of 600 increments, a stored total keeps one device's partial result after the line items merge, and two connected devices that react to the same change both ran its side effects ([Two devices that react to the same change both run its side effects](#two-devices-that-react-to-the-same-change-both-run-its-side-effects), [Conditional updates on two offline devices both succeed](#conditional-updates-on-two-offline-devices-both-succeed), [UPDATE changes only the documents that the writing device holds](#update-changes-only-the-documents-that-the-writing-device-holds), [Read-modify-write increments lose most concurrent updates](#read-modify-write-increments-lose-most-concurrent-updates), [A stored total keeps one device's partial result](#a-stored-total-keeps-one-devices-partial-result)).
 - A reorder survives a concurrent reorder only when it writes just the moved entry, with a value between its new neighbors; renaming a field in place hides what older app versions write ([Reordering on two offline devices keeps both moves only with gap positions](#reordering-on-two-offline-devices-keeps-both-moves-only-with-gap-positions), [Renaming a field in place hides older versions' edits](#renaming-a-field-in-place-hides-older-versions-edits)).
 - A COUNTER accepts only integers. An upsert that declares the counter restarts it, and two devices that create the same counter document with a regular `INSERT` lose an increment, while `INITIAL DOCUMENTS` keeps both ([A COUNTER accepts only integers](#a-counter-accepts-only-integers), [An upsert that declares a counter restarts it](#an-upsert-that-declares-a-counter-restarts-it), [INITIAL DOCUMENTS keeps concurrent counter increments](#initial-documents-keeps-concurrent-counter-increments)).
@@ -15,14 +15,14 @@ How concurrent writes from several devices merge: registers, maps, and removals 
 
 ## Last-Writer-Wins, Maps, and Removals
 
-### The merge table held on SDK 5.1.0 and 5.2.0
+### The merge table of the guide held
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; the results were deterministic |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | Two devices, disconnected. For each of 26 cases, the devices made the case's two writes one after the other, without a pause between them (the second write started as soon as the first had returned), and then reconnected |
 
-- On both releases, all 26 cases gave the expected result, and in every case the two devices ended with the same document.
+- All 26 cases gave the expected result, and in every case the two devices ended with the same document.
 
 The main cases:
 
@@ -53,8 +53,8 @@ The main cases:
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
-| Setup | Three more cases of the test in [The merge table held on SDK 5.1.0 and 5.2.0](#the-merge-table-held-on-sdk-510-and-520), for which we had no expected result. Device B wrote first, and device A wrote later |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | Three more cases of the test in [The merge table of the guide held](#the-merge-table-of-the-guide-held), for which we had no expected result. Device B wrote first, and device A wrote later |
 
 | Device B (first) | Device A (later) | Result after sync |
 |---|---|---|
@@ -62,9 +62,7 @@ The main cases:
 | `SET address.zip = 'Z9'` | `UNSET address` and `SET address = {street: 'S2', city: 'C2'}` in one transaction | `{"street": "S2", "city": "C2", "zip": null}`: the key `zip` remains as `null`, although the replacement was later |
 | `SET color = 'blue'` | `DELETE`, then `INSERT` of `{fresh: 1}` with the same `_id` | `{"fresh": 1, "color": null}` |
 
-Results were the same on both releases.
-
-- A removal (`UNSET`, `DELETE`) cannot remove a key that another device wrote concurrently. The key remains: with its value when the edit was later than the removal (see [The merge table held on SDK 5.1.0 and 5.2.0](#the-merge-table-held-on-sdk-510-and-520)), and as `null` when the edit was earlier. Husk documents follow the same rule.
+- A removal (`UNSET`, `DELETE`) cannot remove a key that another device wrote concurrently. The key remains: with its value when the edit was later than the removal (see [The merge table of the guide held](#the-merge-table-of-the-guide-held)), and as `null` when the edit was earlier. Husk documents follow the same rule.
 
 **Used in:** [What Concurrent Edits Produce](../crdt-types.md#what-concurrent-edits-produce), [Local Write Semantics You Must Know](../crdt-types.md#local-write-semantics-you-must-know), [DELETE and Tombstones](../../best-practices/deletion-and-storage.md#delete-and-tombstones), [Husk documents](../../best-practices/deletion-and-storage.md#husk-documents), [Adding, updating, and removing map entries](../../best-practices/data-modeling.md#adding-updating-and-removing-map-entries).
 
@@ -72,12 +70,12 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A hub and two devices A and B. A and B disconnected; A wrote `status`, and 1 second later B wrote the same field. One of them reconnected first, and we waited until its change reached the hub; 2 seconds later, the other reconnected |
 
 - When B, which wrote later, reconnected first, and A, which wrote earlier, reconnected afterwards, every device ended with B's value.
 - When A reconnected first, every device also ended with B's value. The hub held A's value for a while, and B's value, which arrived later, replaced it.
-- Results were the same on both releases. A device that reconnects after writing offline therefore does not overwrite newer writes with its older ones; its offline change loses to them instead.
+- A device that reconnects after writing offline therefore does not overwrite newer writes with its older ones; its offline change loses to them instead.
 
 **Not tested:** a device whose clock runs ahead (see [A device whose clock runs ahead wins concurrent edits made within the clock difference](clocks-and-time.md#a-device-whose-clock-runs-ahead-wins-concurrent-edits-made-within-the-clock-difference)).
 
@@ -87,12 +85,11 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each with short keys and three each with peer keys; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs of each set; every run gave the same result |
 | Setup | Two devices A and B synced one document with a composite `_id` (`{peerKey, day}`) and `lastSeen: '09:00'`. B stopped sync. A wrote `lastSeen: '10:05'` and `seenBy: {a: '10:05'}`; 50 ms later, B, which had not received A's write, wrote `lastSeen: '10:00'` and `seenBy: {b: '10:00'}`, both with `ON ID CONFLICT DO UPDATE_LOCAL_DIFF`. Then B started sync again. All times were ISO-8601 strings in UTC; the devices shared one clock. In a second set of runs, the `_id` held the peer key of a third device, and A and B wrote under their own peer keys (`localPeer.peerKey`, 53 characters) instead of `a` and `b` |
 
 - Both devices converged within about 1.2 seconds to `lastSeen: '10:00'`: the value written later by the clock won, although it was the older time.
 - `seenBy` kept both keys, `a: '10:05'` and `b: '10:00'`, so the latest time could still be read from it. With peer keys as the keys of `seenBy` and in the `_id`, the result was the same.
-- The results were the same on both releases.
 
 **Not tested:** devices whose clocks differ (see [A device whose clock runs ahead wins concurrent edits made within the clock difference](clocks-and-time.md#a-device-whose-clock-runs-ahead-wins-concurrent-edits-made-within-the-clock-difference)); more than two writers of one document.
 
@@ -102,7 +99,7 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | The document `{f1: 'old', f2: 'x'}` on two devices. Device B, offline, set `f1 = 'B-edit'`. Afterwards, device A changed `f2` from its own copy, in which `f1` was still `'old'`. The devices reconnected, and we read `f1` |
 
 | How device A wrote | `f1` after sync |
@@ -113,8 +110,6 @@ Results were the same on both releases.
 | `SET f2 = 'A-edit'` only | `'B-edit'`: B's edit remained |
 | A copy read before B's edit arrived, written with `DO UPDATE_LOCAL_DIFF` after it had arrived | `'old'`: B's edit was lost, because the stale value differed from the local `'B-edit'` and was therefore written |
 
-Results were the same on both releases.
-
 - A write records a new timestamp even when the value is the same as before, so by last-writer-wins it wins over an earlier concurrent edit of that field.
 - The amount of data synced differs little between these ways of writing (see [Sync traffic is compressed and carries field-level changes](subscriptions-and-replication.md#sync-traffic-is-compressed-and-carries-field-level-changes)). The main reason to avoid `DO UPDATE` and whole-document rewrites is this overwrite, not the transfer.
 
@@ -124,10 +119,10 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | Devices A and B, disconnected. A wrote, and 1 second later B wrote. Then they reconnected |
 
-- A wrote `amount = 15000` and `currency = 'JPY'` together in a transaction; B later wrote only `amount = 120`. After sync, both devices had `120 JPY`, on both releases.
+- A wrote `amount = 15000` and `currency = 'JPY'` together in a transaction; B later wrote only `amount = 120`. After sync, both devices had `120 JPY`.
 - A transaction does not keep its values together with respect to other devices: another device's later edit of one field mixes with the transaction's other fields.
 
 **Used in:** [What Concurrent Edits Produce](../crdt-types.md#what-concurrent-edits-produce), [Transactions](../../best-practices/transactions.md#transactions).
@@ -136,7 +131,7 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | Devices A and B, disconnected. One string field held two paragraphs; A edited the first paragraph, and 1 second later B edited the second. Then they reconnected. The same edits were repeated with the paragraphs stored in a map (`paragraphs.p1`, `paragraphs.p2`) |
 
 | Case | Result after sync |
@@ -144,7 +139,7 @@ Results were the same on both releases.
 | Both paragraphs in one string field | Only B's text, written later, remained; A's edit was lost |
 | The paragraphs as entries of a map | Both edits remained |
 
-- A string is one value, and there is no character-level merge: the later write replaces the whole text. Results were the same on both releases.
+- A string is one value, and there is no character-level merge: the later write replaces the whole text.
 
 **Used in:** [What Concurrent Edits Produce](../crdt-types.md#what-concurrent-edits-produce).
 
@@ -154,10 +149,10 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, one run each (the larger map: one run each as well) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result (the larger map: SDK 5.1.0 and 5.2.0, one run each) |
 | Setup | Three devices, disconnected. Each device incremented a counter 50 times, added 10 entries to a map keyed by ID and 5 entries to an audit log keyed by timestamp, written with `ON ID CONFLICT DO UPDATE_LOCAL_DIFF`, and replaced an array. Then the devices reconnected |
 
-- All three devices ended with the counter at 150, 30 map entries, 15 audit log entries, and the array `["initial", "from-2"]`, the version of the device that wrote last. Results were the same on both releases.
+- All three devices ended with the counter at 150, 30 map entries, 15 audit log entries, and the array `["initial", "from-2"]`, the version of the device that wrote last.
 - The same held at a larger scale. In one document with a map of 10,000 entries, three offline devices each updated a different 1,000 entries. Right after they reconnected, all 3,000 updates were there (the sum of the values matched on the three devices). Each update took 2 to 8 ms per statement and did not slow down with the size of the map.
 
 **Used in:** [What Concurrent Edits Produce](../crdt-types.md#what-concurrent-edits-produce), [Arrays and Maps](../../best-practices/data-modeling.md#arrays-and-maps), [Adding, updating, and removing map entries](../../best-practices/data-modeling.md#adding-updating-and-removing-map-entries), [Counters](../../best-practices/data-modeling.md#counters), [Pattern 1: Audit-log map inside the document](../../best-practices/data-modeling.md#pattern-1-audit-log-map-inside-the-document).
@@ -166,8 +161,8 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs of each test on each release; the random choices differed in every run, and every run converged |
-| Setup | Two tests. In one process, a star of four devices and a chain of five devices, 16 rounds each. Across releases, four processes: a hub on the release under test and clients on 5.0.3, 5.1.0, and 5.2.0, 12 rounds. In each round, every device ran 6 statements, chosen at random from 14 kinds (listed below), on three documents. The rounds cycled through four modes: all devices offline; all connected; only the hub and one other device connected; and, while the devices wrote (every 20 ms), a random device other than the first one called `sync.stop()` or `sync.start()` every 20 to 170 ms (5 to 11 times a round). After the writes, we waited up to 30 seconds until `SELECT * FROM fuzz ORDER BY _id` returned the same on every device, and read again 3 seconds later to check that it stayed the same |
+| Observed on | SDK 5.3.1: across releases, three runs of each test; in one process, three runs of the star of each test. The random choices differed in every run, and every run converged |
+| Setup | Two tests. In one process, a star of four devices and a chain of five devices, 16 rounds each. Across releases, four processes: a hub on 5.3.1 and clients on 5.0.3, 5.1.0, 5.2.0, and 5.3.1, 12 rounds. In each round, every device ran 6 statements, chosen at random from 14 kinds (listed below), on three documents. The rounds cycled through four modes: all devices offline; all connected; only the hub and one other device connected; and, while the devices wrote (every 20 ms), a random device other than the first one called `sync.stop()` or `sync.start()` every 20 to 170 ms (5 to 11 times a round). After the writes, we waited up to 30 seconds until `SELECT * FROM fuzz ORDER BY _id` returned the same on every device, and read again 3 seconds later to check that it stayed the same |
 
 The statements, with deletions and upserts chosen a quarter as often as the others:
 
@@ -177,16 +172,15 @@ The statements, with deletions and upserts chosen a quarter as often as the othe
 
 For each document that no deletion or upsert touched in a round, we checked that the COUNTER had added every increment of the round and that `s` held the value written last. The order of writing is the order of the clock, which on one Mac is the same as the order of the HLC timestamps (see [The later write wins by when it was written, not when it arrived](#the-later-write-wins-by-when-it-was-written-not-when-it-arrived)).
 
-- In one process, 288 rounds (7,776 writes); across releases, 108 rounds (2,592 writes). In every round, every device ended with the same documents, and they were still the same 3 seconds later. No write failed.
-- The counter and latest-write checks ran 608 times, with 0 failures. Results were the same in all three runs on each of the three releases.
+- **Every round converged**: 48 rounds of the star with 384 writes each, and 36 rounds across releases with 360 writes each. Of the documents that no deletion or upsert had touched (25 to 33 per run), every COUNTER had added every increment, and every `s` held the value written last.
 - Time to converge, measured from the end of the writes. In the offline, partly connected, and reconnecting rounds, we measured from when the stopped devices had restarted sync and each had at least one connection; in the chain, the line may still have been broken at that moment. Most rounds converged within 10 ms, already when the measurement began. The connected rounds took about 265 ms because the wait checked every 250 ms; the actual sync delay was below 250 ms.
-- Only the reconnecting rounds in the chain were slow. Of those 36 rounds, 23 took 4.9 to 5.7 seconds, 8 took 1.3 to 2.1 seconds, and 5 took 8 ms; in the star, they took 4 to 7 ms. Each device in the chain connects to the device before it. When that device stops and starts again, the connection probably stays broken until the next retry, after `connect.retryInterval` (5 seconds by default in JavaScript; see [A lost TCP connection is retried at the retry interval](connections-and-presence.md#a-lost-tcp-connection-is-retried-at-the-retry-interval)).
+- The chain of five devices was not run on 5.3.1.
 
-An extended version of both tests ran on SDK 5.0.3, 5.1.0, and 5.2.0, three runs each: in one process, a star of six devices and a chain of five; across releases, four processes as above. It added `EVICT`, `INSERT ... INITIAL DOCUMENTS`, an undeclared `SET c = n` on the COUNTER, `APPLY c RESTART WITH n`, an upsert that declares the COUNTER, and a transaction that writes `s` and increments the COUNTER.
+An extended version of both tests used, in one process, a star of six devices and a chain of five. It added `EVICT`, `INSERT ... INITIAL DOCUMENTS`, an undeclared `SET c = n` on the COUNTER, `APPLY c RESTART WITH n`, an upsert that declares the COUNTER, and a transaction that writes `s` and increments the COUNTER.
 
-- In all 18 runs, 396 rounds with 12,096 writes (each added statement ran 182 to 863 times), every device ended with the same documents, and they were still the same 3 seconds later. The checks of the COUNTER, read with its declaration, and of the latest write ran 345 times, with 0 failures.
-- At first, the counter check used an undeclared read, and 4 runs (two each on 5.0.3 and 5.1.0) had 8 failures in total, while the devices held the same values. The undeclared `SET c` probably wrote a REGISTER beside the COUNTER, and an undeclared read returns the value written most recently (see [Resetting a counter with SET leaves two values](#resetting-a-counter-with-set-leaves-two-values)). That 5.2.0 had no failures was due to which statements were chosen: a reproduction in one store showed the same behavior on 5.2.0. We changed the check to read with `(c COUNTER)` and left those runs out of the results above.
-- The only differences between devices that we have seen remain after a merge are at the limits: a merge that exceeds the size limit (see [On SDK 5.2.0, an oversized merge leaves devices with different versions](documents-and-limits.md#on-sdk-520-an-oversized-merge-leaves-devices-with-different-versions)) and documents nested too deeply (see [Very deep documents end a peer's process during sync](documents-and-limits.md#very-deep-documents-end-a-peers-process-during-sync)).
+- Every round of the extended test converged as well: 16 rounds of the star with 576 writes per run, and 12 rounds across releases with 360 writes each, three runs of both. All 9 to 13 checks per run held, and the reconnecting rounds converged within 522 ms.
+- The check of the COUNTER must read it with its declaration, `(c COUNTER)`: after an undeclared `SET c`, an undeclared read returns the value written most recently, which may not be the COUNTER (see [Resetting a counter with SET leaves two values](#resetting-a-counter-with-set-leaves-two-values)).
+- The only differences between devices that we have seen remain after a merge are at the limits: a merge that exceeds the size limit (see [An oversized merge leaves devices with different versions](documents-and-limits.md#an-oversized-merge-leaves-devices-with-different-versions)) and documents nested too deeply (see [Very deep documents end a peer's process during sync](documents-and-limits.md#very-deep-documents-end-a-peers-process-during-sync)).
 
 **Not tested:** attachments, devices with different strict mode settings, and devices with different clocks.
 
@@ -196,9 +190,9 @@ An extended version of both tests ran on SDK 5.0.3, 5.1.0, and 5.2.0, three runs
 
 | | |
 |---|---|
-| Observed on | Three pairs of releases, one run each: 5.2.0 with 5.1.0, 5.1.0 with 5.2.0 (the same two releases in the other order), and 5.0.3 with 5.2.0 |
-| Setup | Two peers on different releases, each in its own process. They ran 22 of the 26 cases of [The merge table held on SDK 5.1.0 and 5.2.0](#the-merge-table-held-on-sdk-510-and-520), those whose two writes are single DQL statements, including counters, `RESTART`, husks, and `INITIAL DOCUMENTS`, and fetched a 200 KB attachment in both directions |
-| Documentation | According to the release notes, SDK 5.1 and 5.2 sync with each other |
+| Observed on | SDK 5.3.1 with 5.2.0, six runs. SDK 5.2.0 with 5.1.0, in both orders, and 5.0.3 with 5.2.0: one run each |
+| Setup | Two peers on different releases, each in its own process. They ran 22 of the 26 cases of [The merge table of the guide held](#the-merge-table-of-the-guide-held), those whose two writes are single DQL statements, including counters, `RESTART`, husks, and `INITIAL DOCUMENTS`, and fetched a 200 KB attachment in both directions |
+| Documentation | According to the release notes, SDK 5.3 is compatible with earlier 5.x releases, so an app can be rolled out gradually |
 
 - In every pair, all 22 cases gave the same results as on a single release, and both peers held the same documents.
 - The 200 KB attachment could be fetched in both directions, and its hash matched.
@@ -211,7 +205,7 @@ An extended version of both tests ran on SDK 5.0.3, 5.1.0, and 5.2.0, three runs
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 (three runs) and 5.2.0 (four runs); every run gave the same result |
+| Observed on | SDK 5.3.1, six runs; every run gave the same result |
 | Setup | A hub and two devices, each connected only to the hub, all syncing. The hub inserted 20 events with `handled: false`, 200 ms apart. On each device, an observer of `SELECT * FROM ev WHERE run = :run AND handled = false` took each event with `UPDATE ev SET handled = true WHERE _id = :id AND handled = false`, and when that statement changed the document, incremented a COUNTER by 1 and inserted a log document with `ON ID CONFLICT DO NOTHING`. We compared a log `_id` with a random part, a log `_id` derived from the event (`log-<event ID>`), and a run in which only one device had the observer |
 
 | Variant | COUNTER after sync | Log documents | Events handled twice |
@@ -231,7 +225,7 @@ An extended version of both tests ran on SDK 5.0.3, 5.1.0, and 5.2.0, three runs
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A hub and devices A and B. A and B disconnected; A ran a statement, and 1 second later B ran the same statement. Then they reconnected |
 
 | Case | Result after sync |
@@ -241,8 +235,6 @@ An extended version of both tests ran on SDK 5.0.3, 5.1.0, and 5.2.0, three runs
 | The same with a plain value (`SET qty = 0`) | 0: one sale disappeared from the record, and the overselling cannot be noticed |
 | Claims written to a map keyed by device (`claims.A`, `claims.B`) | Both entries remained |
 
-Results were the same on both releases.
-
 - Each device evaluates the condition on its own copy, so a conditional update such as `WHERE status = 'open'` does not make a claim exclusive between offline devices.
 
 **Used in:** [Conditions and Arithmetic across Devices](../crdt-types.md#conditions-and-arithmetic-across-devices), [When counters are appropriate](../../best-practices/data-modeling.md#when-counters-are-appropriate).
@@ -251,7 +243,7 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | While device A was offline, it ran `UPDATE orders SET status = 'closed' WHERE status = 'open' AND day <= 2`, which closed o1 and o2, the documents it held. Meanwhile, device B inserted o3 (`status: 'open'`, `day: 1`), which matches the condition, and wrote a `note` on o1. Then the devices synced |
 
 - After sync, o1 and o2 were closed, and o1 also kept B's `note`. o3 stayed `open`.
@@ -263,14 +255,14 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, six runs each (the map keys in the last three); the trend was the same on both releases |
-| Setup | Six devices, a hub and five clients, all syncing. On the same document, each device ran `UPDATE tally SET reg = reg + 1` and `APPLY cnt INCREMENT BY 1` on a COUNTER, 100 times each and as fast as it could (about 0.55 seconds for all six devices). In the last three runs, each device also added 100 keys of its own (`` entries.`p0-0` `` and so on) to one map. We waited until all devices held the same values |
+| Observed on | SDK 5.3.1, three runs |
+| Setup | Six devices, a hub and five clients, all syncing. On the same document, each device ran `UPDATE tally SET reg = reg + 1` and `APPLY cnt INCREMENT BY 1` on a COUNTER, 100 times each and as fast as it could (0.9 to 1.8 seconds for all six devices, including the map keys). Each device also added 100 keys of its own (`` entries.`p0-0` `` and so on) to one map. We waited until all devices held the same values |
 
 | Field | Value on every device after sync |
 |---|---|
-| COUNTER `cnt` | 600 (in three runs on each release) |
-| Map `entries` | 600 keys (in the last three runs on each release) |
-| REGISTER `reg` | 101 to 129 (123 to 129 in the runs with the map): about 79 to 83% of the 600 increments were lost |
+| COUNTER `cnt` | 600 |
+| Map `entries` | 600 keys |
+| REGISTER `reg` | 129 to 137: about 77 to 79% of the 600 increments were lost |
 
 - No statement failed. Each device adds 1 to the value that it holds and writes the result, so it overwrites the increments of other devices that have not reached it yet.
 - From the end of the writes until all devices held the same values: 10 to 276 ms.
@@ -282,7 +274,7 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | An order with one line item of 200 and a stored `subtotal` of 200, on two devices. While offline, device A added an item of 200 and stored the subtotal of the items it held (400); device B, later, added an item of 400 and stored its own subtotal (600). Then they synced |
 
 - On both devices, the line items merged to a total of 800, while the stored `subtotal` was 600, B's partial total.
@@ -296,7 +288,7 @@ Results were the same on both releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; all nine runs gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | Two devices. A document held five map entries a, b, c, d, e in that order, each with a `position` (b, c, and d had the positions 2, 3, and 4, as the results show). Two offline devices reordered them with `UPDATE ... SET items.<key>.position = ...`; device A wrote first, and device B about 50 ms later. Map entries have no order, so the app sorts them by `position`; the orders below are sorted by `position`, and by key when positions are equal |
 
 Unless a row says otherwise, A moved e to the top, and B moved a to the end.
@@ -310,9 +302,7 @@ Unless a row says otherwise, A moved e to the top, and B moved a to the end.
 | Both added an entry into the same gap between b and c, f and g, each with 2.5 | a b f:2.5 g:2.5 c d e | Both remained, with the same value. Their order depends on how the app sorts: unless it sorts in a fixed order, they can swap places each time the list is shown |
 | The order kept in an array; A moved e to the top, and B appended f | a b c d e f | B's array, written later, remained; A's move was lost |
 
-Results were the same on all three releases.
-
-- The later write of each field wins (see [The merge table held on SDK 5.1.0 and 5.2.0](#the-merge-table-held-on-sdk-510-and-520) and [The later write wins by when it was written, not when it arrived](#the-later-write-wins-by-when-it-was-written-not-when-it-arrived)), so the more entries a reorder renumbers, the more of a concurrent reorder it overwrites. Renumbering every entry leaves nothing of the other device's move.
+- The later write of each field wins (see [The merge table of the guide held](#the-merge-table-of-the-guide-held) and [The later write wins by when it was written, not when it arrived](#the-later-write-wins-by-when-it-was-written-not-when-it-arrived)), so the more entries a reorder renumbers, the more of a concurrent reorder it overwrites. Renumbering every entry leaves nothing of the other device's move.
 - Values between neighbors run out when entries keep being added into the same gap. Between b (2) and c (3), we wrote each new entry right after b, at half the distance to the entry after it: the first 51 entries had distinct values, and the 52nd had 2, the same value as b. Doubles have coarser steps at larger values, so the number of possible additions depends on the ratio of the gap to the neighbors' values: with a gap of 1,000 and values in the thousands, it hardly changes (in a JavaScript calculation, the first equal value moved only from the 52nd addition to the 54th). In Ditto, we checked only a gap of 1.
 - All 60 values kept their exact double values through sync (compared with `Object.is`; see [JavaScript values that are not plain JSON change when stored](javascript-sdk.md#javascript-values-that-are-not-plain-json-change-when-stored)).
 
@@ -324,7 +314,7 @@ Results were the same on all three releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A new app version renamed a field with `UPDATE orders SET quantity = qty UNSET qty` (`qty: 1` became `quantity: 1`). An old version knew only `qty` and edited it with `UPDATE orders SET qty = 5`. With both offline, the old version edited 2 seconds before the rename in one case, and 2 seconds after it in another. In a third case, the old version was online, received the rename, and then wrote `qty = 6` |
 
 | Case | Result after sync |
@@ -343,10 +333,8 @@ Results were the same on all three releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result (the int64 limit: one run on 5.1.0 and 5.2.0) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result (the int64 limit: SDK 5.1.0 and 5.2.0, one run each) |
 | Setup | Statements that write fractional and very large values into a COUNTER, and fractional values into the legacy `PN_COUNTER` |
-
-Results were the same on all three releases:
 
 - `APPLY cnt INCREMENT BY 0.1` fails with `Expected 0.1 to be an integer value`. It also fails with an argument (`BY :n` with 0.25), and with `BY 0.5` after an increment by an integer. An `INSERT` that declares `COUNTER` and writes 2.5 fails with `Expected an integer (not number) value for counter field`. Each error comes when the statement runs; no value is rounded silently.
 - The legacy `PN_COUNTER` accepts `PN_INCREMENT BY 0.1`, and ten such increments gave `0.9999999999999999` (a floating-point error).
@@ -358,7 +346,7 @@ Results were the same on all three releases:
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result (`DO UPDATE_LOCAL_DIFF`: one run on 5.1.0 and 5.2.0) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result (`DO UPDATE_LOCAL_DIFF`: SDK 5.1.0 and 5.2.0, one run each) |
 | Setup | A counter incremented to 7. While offline, device A ran `INSERT INTO COLLECTION t (cnt COUNTER) DOCUMENTS ({..., 'cnt': 10}) ON ID CONFLICT DO UPDATE`, and device B ran `INCREMENT BY 5`, with A first and with B first. For comparison, A ran `RESTART WITH 10` instead. Finally, we ran the same upsert without the declaration on one device |
 
 | Device A's write | Result after sync |
@@ -377,7 +365,7 @@ Results were the same on all three releases:
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result (`ON ID CONFLICT DO NOTHING`: two runs each on 5.1.0 and 5.2.0; inserts without sales, and `SET` on the counter: one run) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result (`ON ID CONFLICT DO NOTHING`: SDK 5.1.0 and 5.2.0, two runs each; inserts without sales, and `SET` on the counter: one run) |
 | Setup | Two offline devices each created the same stock document with `cnt: 10` (COUNTER) and sold one item (`INCREMENT BY -1`). Device B created the document and sold first, and device A 1 second later. We compared a regular `INSERT ... DOCUMENTS` with `INSERT ... INITIAL DOCUMENTS` |
 
 | How the devices created the document | Count on both devices after sync |
@@ -399,14 +387,12 @@ Results were the same on all three releases:
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A document whose map `items` held a count `qty` in each entry. We tried to declare the nested path, and two offline devices changed the count of one entry from 10, by -1 and by -2, with `APPLY` and with `SET` |
 
 - Declaring a nested path, as in `UPDATE COLLECTION inv (items.sku1.qty COUNTER) ...`, is a syntax error (`DQL parser error: Unexpected token .`).
 - An undeclared `UPDATE inv APPLY items.sku1.qty INCREMENT BY n` is accepted and creates a counter inside the map entry. From 10, two offline devices added -1 and -2, and the count was 7 on both devices: both increments remained. An undeclared `SELECT items` also returned the count.
 - The same change written as `SET items.sku2.qty = items.sku2.qty - n` gave 8: only the -2, written later, remained, and the -1 was lost. `sku2.qty` had also been set up as a counter, with `APPLY ... INCREMENT BY 10`, so the `SET` wrote a plain value on top of the counter (two values under one key; see [Mixed type declarations change what a query reads, not the index results](dql-behavior.md#mixed-type-declarations-change-what-a-query-reads-not-the-index-results)). That a field holding only a plain value loses concurrent writes is shown in [Read-modify-write increments lose most concurrent updates](#read-modify-write-increments-lose-most-concurrent-updates).
-
-**Not tested:** SDK 5.0.3, which does not accept a field reference in a `SET` value.
 
 **Used in:** [Writing documents that contain counters](../../best-practices/data-modeling.md#writing-documents-that-contain-counters).
 
@@ -414,7 +400,7 @@ Results were the same on all three releases:
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, six runs each (the flag in the last three); every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A document with a COUNTER at 10, and a map entry whose `qty` counter was 10. While offline, device A deleted the document with `DELETE` or removed the entry with `UNSET`, and device B added -3 to the counter. We tried A first and B first |
 
 | Case | Result after sync, in both orders |
@@ -422,8 +408,6 @@ Results were the same on all three releases:
 | `DELETE` of the document | The husk `{_id, cnt: 0}`: the other fields, such as `name`, were gone, and the count was 0, neither 10 nor 7 |
 | `UNSET` of the map entry | `{qty: 0}`: `name` was gone, and the entry itself remained |
 | A flag, `isDeleted = true`, instead of `DELETE` | `{cnt: 7, isDeleted: true, name: 'tea'}`: the count was correct, and the flag remained |
-
-Results were the same on all three releases.
 
 - Neither the 10 from before the deletion nor the concurrent -3 remains in the count, which is not -3 either. The concurrent increment keeps the document or the entry from disappearing, but its count is 0.
 
@@ -433,7 +417,7 @@ Results were the same on all three releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, one run each; the procedure is fixed, and the three releases gave exactly the same results |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One store, and two devices in one process. A COUNTER `c` was changed with an undeclared `UPDATE t SET c = ...` and with `APPLY c INCREMENT BY 1`, and read both without a declaration and with `(c COUNTER)` declared |
 
 - **One store**: after the counter had been incremented to 3, an undeclared `UPDATE t SET c = 5` made the undeclared read return 5, while the read that declares `(c COUNTER)` returned 3. After the next increment by 1, both reads returned 4, and the 5 was no longer visible. A reset with `SET c = 0` behaved the same way: the next increment gave 5. With `APPLY c RESTART WITH 10` instead, both reads returned 10, and the next increment gave 11.
@@ -447,7 +431,7 @@ Results were the same on all three releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A document with `stock: 10` as a plain number (a register), on two devices. While offline, one device wrote `SET stock = 9`, as an old app version would, and the other ran `APPLY stock INCREMENT BY -1`, as a new version that treats the field as a `COUNTER`, once with each write the later one. Then they synced, and both devices read `stock` without a declaration, declared as `REGISTER`, and declared as `COUNTER` |
 
 | Written later | Undeclared `SELECT` | Declared `REGISTER` | Declared `COUNTER` |
@@ -465,7 +449,7 @@ Results were the same on all three releases.
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, two runs each; the results are deterministic |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A document with a COUNTER incremented to 5 and an ATTACHMENT, copied to another collection with `INSERT ... SELECT`, with and without type declarations |
 
 | How it was copied | Read as a COUNTER | Read without a declaration | After adding 1 on the copy | Attachment |
@@ -474,9 +458,7 @@ Results were the same on all three releases.
 | COUNTER declared on both sides | 5 | 5 | 6 | Cannot be fetched |
 | COUNTER and ATTACHMENT declared on both sides | 5 | 5 | 6 | Fetched (3 bytes) |
 
-Results were the same on both releases.
-
 - Without the declaration, the counter is copied as the plain value 5 (a REGISTER). Adding 1 to the copy as a COUNTER starts from 0 and gives 1, and the undeclared read then returns 1 too: the original 5 is no longer visible (two values under one key, as in [Mixed type declarations change what a query reads, not the index results](dql-behavior.md#mixed-type-declarations-change-what-a-query-reads-not-the-index-results)).
 - The attachment is copied as the map `{id, len, metadata}`; reading it with `ATTACHMENT` declared does not turn it into a token.
 
-**Used in:** [INSERT ... SELECT (SDK 5.1+)](../../best-practices/dql.md#insert--select-sdk-51).
+**Used in:** [INSERT ... SELECT](../../best-practices/dql.md#insert--select).

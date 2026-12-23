@@ -1,4 +1,4 @@
-// Store observer anti-patterns for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Store observer anti-patterns for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Every example compiles, but keeps observers running forever, blocks the main
 // thread, retains results, or updates far more UI than needed. The corrected
@@ -13,7 +13,7 @@ import SwiftUI
 /// ❌ BAD: The returned observer is thrown away. registerObserver is
 /// @discardableResult, so this compiles without a warning, but the observer
 /// keeps running for the lifetime of the Ditto instance, and every call adds
-/// one more (Note (SDK 5.1.0 and 5.2.0)). Only ditto.store.observers can still
+/// one more (Note (SDK 5.3.1)). Only ditto.store.observers can still
 /// cancel it.
 func watchOrderCountForever(_ ditto: Ditto, onCount: @escaping @Sendable (Int) -> Void) throws {
     _ = try ditto.store.registerObserver(query: "SELECT * FROM orders ORDER BY createdAt DESC") { result in

@@ -2,7 +2,7 @@
 
 Ditto is a schemaless document database, but every value you write is stored as a CRDT (conflict-free replicated data type). The CRDT type of a field decides what happens when two devices change it while they are disconnected and then sync. Data modeling in Ditto is therefore mostly about one question: **when concurrent edits meet, does the merge produce the result your business needs?**
 
-How each CRDT type merges is described in [CRDT Types and Merge Behavior](../knowledge/crdt-types.md); read it before this page. This page covers strict mode, the choice between arrays and maps, document structure and size, relationships (including JOIN, SDK 5.1+), document IDs, counters, checks and claims across devices, event history, default data, schema evolution, and timestamps.
+How each CRDT type merges is described in [CRDT Types and Merge Behavior](../knowledge/crdt-types.md); read it before this page. This page covers strict mode, the choice between arrays and maps, document structure and size, relationships (including JOIN), document IDs, counters, checks and claims across devices, event history, default data, schema evolution, and timestamps.
 
 **Design checklist:**
 
@@ -32,9 +32,9 @@ SHOW DQL_STRICT_MODE
 | `SELECT` / `WHERE` on fields stored as MAP, COUNTER, or ATTACHMENT without a declaration | Values are visible | **Fields are invisible**: `SELECT *` omits them and `WHERE` conditions on them do not match |
 | Index use | Indexes are used | Indexes are not used (see the note below) |
 
-In our testing, every row of this table held on SDK 5.1.0 and 5.2.0 (see [The single-store DQL tables held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-held-on-sdk-510-and-520)).
+In our testing, every row of this table held (see [The single-store DQL tables of the guide held](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-of-the-guide-held)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** With `DQL_STRICT_MODE = true`, the query planner does not use indexes. In our testing, with strict mode set by `ALTER SYSTEM`, `EXPLAIN` showed a full collection scan even for a query on an indexed field, and `ADVISE` gave no advice; ID lookups and `COUNT(*)` were not affected, and the index was used again as soon as strict mode was off (see [Strict mode and data types](indexing-and-performance.md#strict-mode-and-data-types) and [With strict mode on, the planner does not use secondary indexes](../knowledge/observations/dql-behavior.md#with-strict-mode-on-the-planner-does-not-use-secondary-indexes)). Keep the default (`false`) if you rely on indexes for query performance.
+> **Note (SDK 5.3.1):** With `DQL_STRICT_MODE = true`, the query planner does not use indexes. In our testing, with strict mode set by `ALTER SYSTEM`, `EXPLAIN` showed a full collection scan even for a query on an indexed field, and `ADVISE` gave no advice; ID lookups and `COUNT(*)` were not affected, and the index was used again as soon as strict mode was off (see [Strict mode and data types](indexing-and-performance.md#strict-mode-and-data-types) and [With strict mode on, the planner does not use secondary indexes](../knowledge/observations/dql-behavior.md#with-strict-mode-on-the-planner-does-not-use-secondary-indexes)). Keep the default (`false`) if you rely on indexes for query performance.
 
 ### When to choose strict mode
 
@@ -83,7 +83,7 @@ WHERE _id = :id
 | `INSERT INTO COLLECTION t (price REGISTER) ... {"price": {"amount": 1}}`, then `UPDATE COLLECTION t (price MAP) SET price.amount = 25`, on this or another device | Undeclared and `MAP` reads return `25`, while a `SELECT` that declares `price REGISTER` keeps returning `1`. An app version that declares the field differently from the others shows stale values and never sees their updates (in our testing; see [Mixed type declarations change what a query reads, not the index results](../knowledge/observations/dql-behavior.md#mixed-type-declarations-change-what-a-query-reads-not-the-index-results)) |
 | A counter at 3, an undeclared `UPDATE ... SET cnt = 0` to reset it, then `APPLY cnt INCREMENT BY 1` on any device | An undeclared `SELECT` returns `0` until the increment, then `4`: the `SET` wrote a REGISTER next to the COUNTER, and the increment made the COUNTER the latest value again (see [Resetting a counter with SET leaves two values](../knowledge/observations/merge-behavior.md#resetting-a-counter-with-set-leaves-two-values)). Reset a counter with `APPLY cnt RESTART` (see [RESTART](#restart)) |
 
-In our testing, the first three rows of this table held on SDK 5.1.0 and 5.2.0 (see [The single-store DQL tables held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-held-on-sdk-510-and-520)).
+In our testing, the first three rows of this table held (see [The single-store DQL tables of the guide held](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-of-the-guide-held)).
 
 **✅ DO:**
 - Use the same declaration for a field in **every** `INSERT`, `UPDATE`, and `SELECT` that touches it.
@@ -95,12 +95,11 @@ In our testing, the first three rows of this table held on SDK 5.1.0 and 5.2.0 (
 
 ### Changing the setting
 
-System parameters are not persisted. If you choose `DQL_STRICT_MODE = true`, set it **every time** you open Ditto, in the system parameters of `DittoConfig` (SDK 5.2+), so that it is in effect before any query, observer, or sync runs. On SDK 5.1, run `ALTER SYSTEM` after opening Ditto and before you start sync, run queries, or register observers (subscriptions may be registered before it). See [Applying System Parameters](setup-and-lifecycle.md#applying-system-parameters) for the full startup sequence.
+System parameters are not persisted. If you choose `DQL_STRICT_MODE = true`, set it **every time** you open Ditto, in the system parameters of `DittoConfig`, so that it is in effect before any query, observer, or sync runs. See [Applying System Parameters](setup-and-lifecycle.md#applying-system-parameters) for the full startup sequence.
 
 ```sql
--- SDK 5.1 only: run after every open, before sync starts and before queries
--- and observers run. On SDK 5.2+, pass DQL_STRICT_MODE in the system
--- parameters of DittoConfig instead.
+-- For a test or a console session. In an app, pass DQL_STRICT_MODE in the
+-- system parameters of DittoConfig instead.
 ALTER SYSTEM SET DQL_STRICT_MODE = true
 ```
 
@@ -108,7 +107,7 @@ The code for passing system parameters when Ditto opens: [Flutter](platforms/flu
 
 ### Peers with different settings
 
-**Use the same `DQL_STRICT_MODE` value on every peer that writes to the database; if a peer must differ, declare the map fields it reads in every statement there.** Strict mode is a local setting of each peer. Data syncs between peers regardless of their settings, but **each peer interprets the data with its own setting**. A peer with `DQL_STRICT_MODE = true` does not show undeclared objects that another peer wrote as maps, so nested updates from a `false` peer appear to be missing on the `true` peer, although they have synced correctly. In our testing with SDK 5.1.0 and 5.2.0, one strict and one non-strict peer showed these effects (see [Relay, rewrite, and subscription behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/subscriptions-and-replication.md#relay-rewrite-and-subscription-behavior-held-on-sdk-510-and-520)):
+**Use the same `DQL_STRICT_MODE` value on every peer that writes to the database; if a peer must differ, declare the map fields it reads in every statement there.** Strict mode is a local setting of each peer. Data syncs between peers regardless of their settings, but **each peer interprets the data with its own setting**. A peer with `DQL_STRICT_MODE = true` does not show undeclared objects that another peer wrote as maps, so nested updates from a `false` peer appear to be missing on the `true` peer, although they have synced correctly. In our testing, one strict and one non-strict peer showed these effects (see [Relay, rewrite, and subscription behavior of the guide held](../knowledge/observations/subscriptions-and-replication.md#relay-rewrite-and-subscription-behavior-of-the-guide-held)):
 - A nested update such as `SET obj.a = 2` on the strict peer failed with `Unsupported DML operation on REGISTER field "obj"` when `obj` had been written as an object by a strict peer.
 - After concurrent edits, an undeclared `SELECT *` kept showing different values for the same document on the two peers.
 
@@ -121,7 +120,7 @@ The code for passing system parameters when Ditto opens: [Flutter](platforms/flu
 
 ## Arrays and Maps
 
-**Store items that several devices add, edit, or remove as a map keyed by a stable ID, not as an array.** Arrays are registers: the whole array is replaced on every write, and when two devices change the same array concurrently, one version wins and the other change is lost silently (see [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)). Maps keyed by ID merge each entry independently (see [With three offline devices, counters and maps keep every change](../knowledge/observations/merge-behavior.md#with-three-offline-devices-counters-and-maps-keep-every-change)). Choose the shape as follows:
+**Store items that several devices add, edit, or remove as a map keyed by a stable ID, not as an array.** Arrays are registers: the whole array is replaced on every write, and when two devices change the same array concurrently, one version wins and the other change is lost silently (see [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)). Maps keyed by ID merge each entry independently (see [With three offline devices, counters and maps keep every change](../knowledge/observations/merge-behavior.md#with-three-offline-devices-counters-and-maps-keep-every-change)). Choose the shape as follows:
 
 | Use a **map keyed by ID** when | Use an **array** when |
 |---|---|
@@ -219,14 +218,14 @@ UPDATE orders UNSET items.`9b2f6c1e-4d0a-4f7e-8a51-3c2d1e0f9a87` WHERE _id = :id
 
 The code for validating a key before it goes into a path: [Flutter](platforms/flutter.md#executing-dql-in-flutter) · [JavaScript](platforms/javascript.md#executing-dql-in-javascript) · [Kotlin](platforms/kotlin.md#executing-dql-in-kotlin) · [Swift](platforms/swift.md#executing-dql-in-swift).
 
-> **Note (SDK 5.1.0 and 5.2.0):** Removing an entry does not win over a concurrent edit of that entry. In our testing, one device ran `` UNSET items.`item-1` `` while another device changed `` items.`item-1`.quantity `` (see [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null)):
+> **Note (SDK 5.3.1):** Removing an entry does not win over a concurrent edit of that entry. In our testing, one device ran `` UNSET items.`item-1` `` while another device changed `` items.`item-1`.quantity `` (see [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null)):
 > - **Removal first, edit later:** the entry stays with only the edited fields, for example `{"quantity": 5}`.
 > - **Edit first, removal later:** the entry stays with the edited fields set to `null`, for example `{"quantity": null}`.
 > - **Whole entry rewritten after the removal** (`` SET items.`item-1` = :item `` or `DO UPDATE`): the full entry comes back.
 >
 > These are "husk" entries, like [husk documents](deletion-and-storage.md#husk-documents). When devices may edit an entry while another removes it, mark it removed instead (`` SET items.`item-1`.removed = true ``). Either way, make readers skip entries whose required fields are missing or `null` (see [Do not store derived values that can diverge](#do-not-store-derived-values-that-can-diverge)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** A removed entry leaves a small record in the document. In our testing, each map key removed with `UNSET` added about 54 bytes to a new device's first sync of the document (for a UUID key), the records stayed after reaping, and writes slowed down as removed keys accumulated (see [Removed map keys keep adding to a new device's first sync](../knowledge/observations/storage-and-deletion.md#removed-map-keys-keep-adding-to-a-new-devices-first-sync)). A map with a bounded set of keys, such as the line items of an order, is not affected. For a long-lived list whose entries come and go, such as open tickets or a task list, store each entry in its own document instead; deleted documents' tombstones are reaped.
+> **Note (SDK 5.3.1):** A removed entry leaves a small record in the document. In our testing, each map key removed with `UNSET` added about 54 bytes to a new device's first sync of the document (for a UUID key), the records stayed after reaping, and writes slowed down as removed keys accumulated (see [Removed map keys keep adding to a new device's first sync](../knowledge/observations/storage-and-deletion.md#removed-map-keys-keep-adding-to-a-new-devices-first-sync)). A map with a bounded set of keys, such as the line items of an order, is not affected. For a long-lived list whose entries come and go, such as open tickets or a task list, store each entry in its own document instead; deleted documents' tombstones are reaped.
 
 **Why:** Splicing unchecked input into a query enables DQL injection. A strict allow-list pattern for map keys keeps the path safe, and all other values still travel as parameters (see [Parameters and Literals](dql.md#parameters-and-literals)).
 
@@ -258,7 +257,7 @@ SELECT * FROM products WHERE :tag IN tags
 SELECT * FROM products WHERE array_contains(tags, :tag)
 ```
 
-An index on an array field matches only the complete array value, so element lookups such as these scan the collection. Scalar fields inside map entries, by contrast, can be indexed with their full path (see [Creating Indexes](indexing-and-performance.md#creating-indexes) and [The single-store DQL tables held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-held-on-sdk-510-and-520)).
+An index on an array field matches only the complete array value, so element lookups such as these scan the collection. Scalar fields inside map entries, by contrast, can be indexed with their full path (see [Creating Indexes](indexing-and-performance.md#creating-indexes) and [The single-store DQL tables of the guide held](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-of-the-guide-held)).
 
 ### Incremental adoption
 
@@ -301,7 +300,7 @@ Both shapes are valid; choose by how the data is edited and read:
 - **Keep fields at the top level** when they are queried and indexed on their own; paths such as `customer.phone` are indexable too, so this is a readability choice more than a performance one.
 - **Use a REGISTER object** only when the parts must never mix (see [Strict Mode](#strict-mode)).
 - **Avoid unbounded growth** inside one document: a map that keeps receiving new entries forever belongs in its own collection (see [Document Size Limits](#document-size-limits)).
-- **Keep nesting shallow.** Real data models rarely need more than a few levels, and deep nesting runs into limits. In our testing with SDK 5.1.0 and 5.2.0, an argument could nest 125 levels and a literal in a statement 97, so a document built deeper with `UPDATE` paths could not be written back in an upsert of what was read, and documents 800 or more levels deep made a peer's process end during sync (see [Nesting depth is limited differently for arguments, literals, and paths](../knowledge/observations/documents-and-limits.md#nesting-depth-is-limited-differently-for-arguments-literals-and-paths) and [Very deep documents end a peer's process during sync](../knowledge/observations/documents-and-limits.md#very-deep-documents-end-a-peers-process-during-sync)). Model trees such as folders, comment threads, or org charts as separate documents with a `parentId` reference, not as nested maps.
+- **Keep nesting shallow.** Real data models rarely need more than a few levels, and deep nesting runs into limits. In our testing, an argument could nest 125 levels and a literal in a statement 97, so a document built deeper with `UPDATE` paths could not be written back in an upsert of what was read, and documents 800 or more levels deep made a peer's process end during sync (see [Nesting depth is limited differently for arguments, literals, and paths](../knowledge/observations/documents-and-limits.md#nesting-depth-is-limited-differently-for-arguments-literals-and-paths) and [Very deep documents end a peer's process during sync](../knowledge/observations/documents-and-limits.md#very-deep-documents-end-a-peers-process-during-sync)). Model trees such as folders, comment threads, or org charts as separate documents with a `parentId` reference, not as nested maps.
 
 ### Do not store derived values that can diverge
 
@@ -358,7 +357,7 @@ Once a document has replicated, Ditto syncs only the fields that change, but eve
 | Threshold | Default | System parameter | Behavior |
 |---|---|---|---|
 | Soft limit | 256 KiB (262,144 bytes) | `DOCUMENT_SIZE_SOFT_LIMIT_BYTES` | The write succeeds and a warning is logged |
-| Hard limit | 5 MiB (5,242,880 bytes) | `DOCUMENT_SIZE_HARD_LIMIT_BYTES` | `INSERT` and `UPDATE` statements on this device that would exceed it **fail**; the stored document is unchanged. On 5.2.0, a change from another device that would exceed it is dropped on the receiving device; 5.1.0 does not check such changes (see below and [An oversized merge ends differently on each release](../knowledge/observations/documents-and-limits.md#an-oversized-merge-ends-differently-on-each-release)). SDK 5.0.3 did not check the limit in our testing (see [SDK 5.0.3 does not check the hard size limit when a document is written](../knowledge/observations/documents-and-limits.md#sdk-503-does-not-check-the-hard-size-limit-when-a-document-is-written)) |
+| Hard limit | 5 MiB (5,242,880 bytes) | `DOCUMENT_SIZE_HARD_LIMIT_BYTES` | `INSERT` and `UPDATE` statements on this device that would exceed it **fail**; the stored document is unchanged. A change from another device that would exceed it is dropped on the receiving device (see below, and [A write over the hard size limit fails](../knowledge/observations/documents-and-limits.md#a-write-over-the-hard-size-limit-fails)) |
 
 Log and error messages:
 
@@ -370,11 +369,9 @@ Query failed: DQL Internal execution error: Insert failed: <store> Document `_id
 
 A failed statement fails with the SDK's error type; catch it like any other DQL error (see [When a Statement Fails or Returns Nothing](dql.md#when-a-statement-fails-or-returns-nothing)).
 
-> **Note (SDK 5.2.0):** A device on 5.2.0 drops a change that would push a document over its hard limit, so the devices keep different versions of the document, and both list it in `system:sync_degradations` with the reason `documentTooBig` (see [System Virtual Collections](../knowledge/system-reference.md#system-virtual-collections)); no API reports an error. In our testing, updates of that document then reached neither device, while other documents kept syncing, until one device evicted it, and **the evicting device lost its own changes to the document** (see [On SDK 5.2.0, an oversized document stops syncing until one side evicts it](../knowledge/observations/documents-and-limits.md#on-sdk-520-an-oversized-document-stops-syncing-until-one-side-evicts-it)). To recover, evict the document on the device whose changes you can afford to lose, and include `system:sync_degradations` in your diagnostics.
->
-> **Note (SDK 5.1.0):** The hard limit is checked only when a device writes, not when changes from other devices merge. In our testing, two devices that each added 3 MiB to the same document while offline both stored the 6 MiB document without an error, and from then on **every `UPDATE` of that document failed on every device** until an `UNSET` removed enough data (see [On SDK 5.2.0, an oversized merge leaves devices with different versions](../knowledge/observations/documents-and-limits.md#on-sdk-520-an-oversized-merge-leaves-devices-with-different-versions)). By the same rule, a 5.1.0 device whose hard limit is lower than that of other devices would store larger documents that it receives and could not update them; we did not test different limits.
+> **Note (SDK 5.3.1):** A device drops a change from another device that would push a document over its hard limit, so the devices keep different versions of the document, and both list it in `system:sync_degradations` with the reason `documentTooBig` (see [System Virtual Collections](../knowledge/system-reference.md#system-virtual-collections)); no API reports an error. In our testing, updates of that document then reached neither device, while other documents kept syncing, until one device evicted it, and **the evicting device lost its own changes to the document** (see [An oversized document stops syncing until one side evicts it](../knowledge/observations/documents-and-limits.md#an-oversized-document-stops-syncing-until-one-side-evicts-it)). To recover, evict the document on the device whose changes you can afford to lose, and include `system:sync_degradations` in your diagnostics.
 
-On both releases, the protection is the same: keep large or growing data out of documents (attachments, separate collections), so that even combined offline additions stay far below the limit.
+The protection is to keep large or growing data out of documents (attachments, separate collections), so that even combined offline additions stay far below the limit.
 
 **Why the limits matter:** Size affects local storage and memory on every device holding the document, serialization time, CRDT merge cost (which scales with document size, not change size), and initial replication. Over Bluetooth LE (roughly 20 KB/s in practice), a 256 KiB document takes more than 10 seconds to replicate the first time (sync traffic is compressed, so content that compresses well goes faster; see [Sync traffic is compressed and carries field-level changes](../knowledge/observations/subscriptions-and-replication.md#sync-traffic-is-compressed-and-carries-field-level-changes)). Later edits sync only the changed fields, but a document that many devices have written stays heavier: in our testing, a field that 300 devices had written cost about 11 times as much on a new device's first sync as a field that one device had written as often, also after the value had been overwritten (see [A document grows with the number of devices that wrote it](../knowledge/observations/documents-and-limits.md#a-document-grows-with-the-number-of-devices-that-wrote-it)). A shared document that every device writes (store settings, a tally that every device increments) grows with the number of devices that ever wrote it, including reinstalled devices, which write as new devices.
 
@@ -382,7 +379,7 @@ On both releases, the protection is the same: keep large or growing data out of 
 - Design documents to stay well below 256 KiB.
 - Store images, PDFs, and other binary content as attachments; attachments are fetched separately and do not count toward the document size (see [Attachments](attachments.md)).
 - Move data that grows without bound (order history, readings, comments) into its own collection.
-- Leave both limits at their defaults. If you change them, change them on every peer in the same release: by the behavior in the notes above, a device with a lower hard limit would keep documents that arrive larger than its limit without being able to update them (5.1.0), or drop the changes that make them larger (5.2.0). (In SDK 5.1.0 and 5.2.0, a hard limit set below the soft limit is not enforced; see [The documented parameter defaults match SHOW ALL](../knowledge/observations/configuration-and-diagnostics.md#the-documented-parameter-defaults-match-show-all).)
+- Leave both limits at their defaults. If you change them, change them on every peer in the same release: by the behavior in the note above, a device with a lower hard limit would drop the changes that make a document larger than its limit; we did not test different limits. (A hard limit set below the soft limit is not enforced; see [The documented parameter defaults match SHOW ALL](../knowledge/observations/configuration-and-diagnostics.md#the-documented-parameter-defaults-match-show-all).)
 
 **❌ DON'T:**
 - Embed base64-encoded files in documents.
@@ -400,7 +397,7 @@ Catch the error at the call site that may produce it, and report it in your app'
 ### Monitoring size
 
 - Search application logs for `exceeds recommended limit` to find documents above the soft limit.
-- Estimate the size of a document with `object_size()` (SDK 5.1+; see [Some features that are not marked SDK 5.1+ fail on 5.0.3](../knowledge/observations/dql-behavior.md#some-features-that-are-not-marked-sdk-51-fail-on-503)). It returns an approximate size in bytes of the value, which can differ from the stored size, so leave headroom:
+- Estimate the size of a document with `object_size()`. It returns an approximate size in bytes of the value, which can differ from the stored size, so leave headroom:
 
 ```sql
 SELECT _id, object_size(o) AS approxBytes
@@ -421,7 +418,7 @@ To bring an oversized document back under the limits, remove the data that made 
 
 ## Relationships: Embedding, Separate Collections, and JOIN
 
-Embedding related data in one document remains the default recommendation. JOIN (SDK 5.1+) removes the main read-side cost of separate collections, which makes normalized models practical when one of the criteria below calls for them:
+Embedding related data in one document remains the default recommendation. JOIN removes the main read-side cost of separate collections, which makes normalized models practical when one of the criteria below calls for them:
 
 - **Embed when** sub-entities belong to one parent and are read and written with it. Store them as maps keyed by ID: a single write is atomic, the whole document syncs as one unit, and add-wins maps merge concurrent edits to different sub-entities.
 - **Use separate collections when** a sub-entity has independent permission scopes, is accessed independently at scale, is shared by many parents, or would push the parent toward the size limits. Product catalogs, order histories, and task assignments can then live in separate collections, and a `JOIN` reads them together without several sequential queries.
@@ -467,9 +464,9 @@ Concurrent edits are **not** by themselves a reason to split: a map keyed by ID 
 SELECT * FROM orders WHERE storeId = :storeId
 ```
 
-### Separate collections with JOIN (SDK 5.1+)
+### Separate collections with JOIN
 
-`JOIN` works only on data that is already in the local store. It never fetches missing documents from other peers, and it is not allowed in subscriptions (or on Ditto Server). Each joined collection must therefore be synced by its own subscription, and the inner collection needs an index on the join key (a join on `_id` uses an ID lookup and needs no extra index). See [Joining Collections (SDK 5.1+)](dql.md#joining-collections-sdk-51) for the full syntax and limits.
+`JOIN` works only on data that is already in the local store. It never fetches missing documents from other peers, and it is not allowed in subscriptions (or on Ditto Server). Each joined collection must therefore be synced by its own subscription, and the inner collection needs an index on the join key (a join on `_id` uses an ID lookup and needs no extra index). See [Joining Collections](dql.md#joining-collections) for the full syntax and limits.
 
 ```jsonc
 // orders
@@ -522,13 +519,13 @@ WHERE o._id = :orderId
 ORDER BY i.productId
 ```
 
-The first query drives from `orderItems` through the `idx_orderItems_orderId` index and looks up each product by `_id`. The second needs the same index because `orderItems` is the inner collection. Without a usable index, the statement fails with `Joining to "i" disallowed without appropriate index support`, unless you explicitly allow a scan of that join term with `USE INDEX ""` (see [Joining Collections (SDK 5.1+)](dql.md#joining-collections-sdk-51)).
+The first query drives from `orderItems` through the `idx_orderItems_orderId` index and looks up each product by `_id`. The second needs the same index because `orderItems` is the inner collection. Without a usable index, the statement fails with `Joining to "i" disallowed without appropriate index support`, unless you explicitly allow a scan of that join term with `USE INDEX ""` (see [Joining Collections](dql.md#joining-collections)).
 
 Observe the join like any other query (see [Joins in observers](dql.md#joins-in-observers) and [Observer Lifecycle](observers.md#observer-lifecycle)). If the `orderId` can change while the screen is shown, register the observer again for the new value (see [Filter locally instead of re-registering](sync-and-subscriptions.md#filter-locally-instead-of-re-registering)).
 
 **✅ DO:**
 - Subscribe to every collection a JOIN reads, and copy the subscription filter key into child documents.
-- Index the inner join key, or join on `_id`. Check plans with `EXPLAIN` and suggestions with `ADVISE` (see [ADVISE (SDK 5.1+)](indexing-and-performance.md#advise-sdk-51)).
+- Index the inner join key, or join on `_id`. Check plans with `EXPLAIN` and suggestions with `ADVISE` (see [ADVISE](indexing-and-performance.md#advise)).
 - Treat a missing joined document as normal: the other side may not have synced yet. Use `LEFT JOIN` when the parent must appear without its children.
 - When parent and children are created together, write them in one transaction (see [Transactions](transactions.md)).
 
@@ -557,7 +554,7 @@ Embedding (the order owns its items) is different from copying another entity's 
 | Floating-point number | ❌ `Floats are not supported in document IDs` |
 | `null` | ❌ `Null document ID not allowed` |
 
-Key order inside a composite `_id` does not matter: `{"storeId": "s1", "orderId": "o1"}` and `{"orderId": "o1", "storeId": "s1"}` identify the same document. In our testing, every row of this table and this key order held on SDK 5.0.3, 5.1.0, and 5.2.0 (see [JOIN, RETURNING, document ID, and timestamp statements held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#join-returning-document-id-and-timestamp-statements-held-on-sdk-510-and-520)).
+Key order inside a composite `_id` does not matter: `{"storeId": "s1", "orderId": "o1"}` and `{"orderId": "o1", "storeId": "s1"}` identify the same document. In our testing, every row of this table and this key order held (see [JOIN, RETURNING, document ID, and timestamp statements of the guide held](../knowledge/observations/dql-behavior.md#join-returning-document-id-and-timestamp-statements-of-the-guide-held)).
 
 Otherwise IDs compare by type and exact value. In our testing, `1` and `'1'`, `true` and `'true'`, `'A'` and `'a'`, and `'1'` and `' 1'` were different documents, and so were two strings that look the same but use different Unicode forms: Ditto does not normalize them (see [Document IDs compare by type and exact value](../knowledge/observations/dql-behavior.md#document-ids-compare-by-type-and-exact-value)). The empty string was accepted as an ID; `-0` was rejected as a float (`Invalid document id`).
 
@@ -634,7 +631,7 @@ Put only **immutable** attributes into a composite `_id`. A store that might mov
 
 ### Never use sequential or timestamp-only IDs
 
-Devices that are offline cannot coordinate a sequence. Two of them will generate the same "next" ID, and after sync the two documents become one document whose fields merge: data from different orders ends up mixed together (see [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)). Timestamp-only IDs fail the same way whenever two devices create a record in the same millisecond, and device clocks are not reliable anyway (see [Timestamps](#timestamps)).
+Devices that are offline cannot coordinate a sequence. Two of them will generate the same "next" ID, and after sync the two documents become one document whose fields merge: data from different orders ends up mixed together (see [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)). Timestamp-only IDs fail the same way whenever two devices create a record in the same millisecond, and device clocks are not reliable anyway (see [Timestamps](#timestamps)).
 
 ```sql
 -- ❌ BAD: Collides when two offline devices create the 42nd order of the day
@@ -723,7 +720,7 @@ WHERE _id = :id
 
 A value that a statement writes into a counter, other than with `INCREMENT BY`, works like `RESTART WITH`: it replaces the count, and increments that have not reached this device yet are discarded. That includes an upsert of a whole document and a plain `INSERT` of a document that another device has already created.
 
-> **Note (SDK 5.1.0 and 5.2.0):** An upsert that writes a number into a declared counter restarts it. In our testing, a counter stood at 7; while two devices were offline, one upserted the document with `cnt: 10` (`INSERT INTO COLLECTION t (cnt COUNTER) DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE`) and the other added 5, and after sync the counter was 10 on both devices, exactly as with `RESTART WITH 10`; `DO UPDATE_LOCAL_DIFF` restarted it too (see [An upsert that declares a counter restarts it](../knowledge/observations/merge-behavior.md#an-upsert-that-declares-a-counter-restarts-it)). When two offline devices each created the same stock document with `stockCount: 10` and each sold one item, a plain `INSERT` or `ON ID CONFLICT DO NOTHING` ended at 9, while `INITIAL DOCUMENTS` kept both sales and ended at 8 (see [INITIAL DOCUMENTS keeps concurrent counter increments](../knowledge/observations/merge-behavior.md#initial-documents-keeps-concurrent-counter-increments)).
+> **Note (SDK 5.3.1):** An upsert that writes a number into a declared counter restarts it. In our testing, a counter stood at 7; while two devices were offline, one upserted the document with `cnt: 10` (`INSERT INTO COLLECTION t (cnt COUNTER) DOCUMENTS (:doc) ON ID CONFLICT DO UPDATE`) and the other added 5, and after sync the counter was 10 on both devices, exactly as with `RESTART WITH 10`; `DO UPDATE_LOCAL_DIFF` restarted it too (see [An upsert that declares a counter restarts it](../knowledge/observations/merge-behavior.md#an-upsert-that-declares-a-counter-restarts-it)). When two offline devices each created the same stock document with `stockCount: 10` and each sold one item, a plain `INSERT` or `ON ID CONFLICT DO NOTHING` ended at 9, while `INITIAL DOCUMENTS` kept both sales and ended at 8 (see [INITIAL DOCUMENTS keeps concurrent counter increments](../knowledge/observations/merge-behavior.md#initial-documents-keeps-concurrent-counter-increments)).
 
 **✅ DO:**
 - Create a document that holds a counter on each device, such as a stock document that every till creates on first launch, with `INSERT INTO COLLECTION ... INITIAL DOCUMENTS`. `ON ID CONFLICT DO NOTHING` protects only against a copy that is already on this device.
@@ -738,7 +735,7 @@ A value that a statement writes into a counter, other than with `INCREMENT BY`, 
 
 **Use `RESTART` only for occasional corrections made by one authority while every device that changes the counter is online and in sync.** `RESTART WITH n` sets the counter to a specific value and `RESTART` sets it to zero. When devices perform `RESTART` operations concurrently, the last write wins.
 
-> **Note (SDK 5.1.0 and 5.2.0):** A `RESTART` discards **every increment that the restarting device had not received when it ran the restart**. That includes increments that other devices make *after* the restart (by the clock) until the restart reaches them. Only increments made after a device has received the restart are added to the new value. In our testing, a counter at 10 restarted with 100 on one peer while another peer, which had not yet received the restart, incremented it by 5, ended at 100 whichever peer wrote first by the clock, and at 105 only when the restart had already synced before the increment (see [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)).
+> **Note (SDK 5.3.1):** A `RESTART` discards **every increment that the restarting device had not received when it ran the restart**. That includes increments that other devices make *after* the restart (by the clock) until the restart reaches them. Only increments made after a device has received the restart are added to the new value. In our testing, a counter at 10 restarted with 100 on one peer while another peer, which had not yet received the restart, incremented it by 5, ended at 100 whichever peer wrote first by the clock, and at 105 only when the restart had already synced before the increment (see [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)).
 
 A typical consequence: a stock recount with `RESTART WITH :counted` silently erases the sales that offline devices record until they receive the recount. Re-importing the stock list with an upsert has the same effect (see [Writing documents that contain counters](#writing-documents-that-contain-counters) and [An upsert that declares a counter restarts it](../knowledge/observations/merge-behavior.md#an-upsert-that-declares-a-counter-restarts-it)).
 
@@ -768,7 +765,7 @@ WHERE _id = :id
 - Mix `COUNTER` and the legacy `PN_INCREMENT` operator on one field.
 - Use `RESTART WITH` to recalibrate a counter that other devices keep changing while offline.
 
-**Why:** Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only CRDT types that add concurrent changes together, also between devices that are online (see [Conditions and Arithmetic across Devices](../knowledge/crdt-types.md#conditions-and-arithmetic-across-devices)). Everything else (registers, map entries) keeps one of the concurrent values, so `SET stockLevel = stockLevel - 1` (SDK 5.1+) on two devices loses one of the decrements (see [Read-modify-write increments lose most concurrent updates](../knowledge/observations/merge-behavior.md#read-modify-write-increments-lose-most-concurrent-updates)).
+**Why:** Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only CRDT types that add concurrent changes together, also between devices that are online (see [Conditions and Arithmetic across Devices](../knowledge/crdt-types.md#conditions-and-arithmetic-across-devices)). Everything else (registers, map entries) keeps one of the concurrent values, so `SET stockLevel = stockLevel - 1` on two devices loses one of the decrements (see [Read-modify-write increments lose most concurrent updates](../knowledge/observations/merge-behavior.md#read-modify-write-increments-lose-most-concurrent-updates)).
 
 ```sql
 -- ❌ BAD: Read-modify-write on a register. Two devices that each sell one item
@@ -858,7 +855,7 @@ Common derivation strategies are: the latest timestamp (simple linear workflows)
 
 When history is unbounded, accessed independently, or needed by other devices without the parent, write each event as its **own document** with a UUID `_id`. Events are never updated, so there is nothing to merge, and the parent document stays small.
 
-For events that arrive often, such as sensor readings, collect them for a short interval (for example, one second) and write them with one `INSERT` that has several documents (`INSERT INTO readings DOCUMENTS (:r1), (:r2), ...`). Each statement is one commit, and both the writing and the receiving device spend CPU on every commit: in our testing, one document per statement topped out at about 600 documents a second, while 50 documents per statement reached 5,000 a second at about a twelfth of the CPU per document, and the receiver saw every document, in the order written (see [One document per statement tops out at about 600 writes a second](../knowledge/observations/performance-measurements.md#one-document-per-statement-tops-out-at-about-600-writes-a-second)).
+For events that arrive often, such as sensor readings, collect them for a short interval (for example, one second) and write them with one `INSERT` that has several documents (`INSERT INTO readings DOCUMENTS (:r1), (:r2), ...`). Each statement is one commit, and both the writing and the receiving device spend CPU on every commit: in our testing, one document per statement topped out at about 2,000 documents a second on a Mac, while 50 documents per statement reached 5,000 a second at about an eighth of the CPU per document on the writing device and a third on the receiving one, and the receiver saw every document, in the order written (see [One document per statement tops out at about 2,000 writes a second](../knowledge/observations/performance-measurements.md#one-document-per-statement-tops-out-at-about-2000-writes-a-second)).
 
 ```sql
 -- The event ID is a new UUID; occurredAt comes from the fixed-precision
@@ -931,11 +928,11 @@ Behavior on a device:
 | The document was evicted earlier on this device | The document is inserted again |
 | Combined with `ON ID CONFLICT ...` | Parser error; the conflict policy cannot be changed |
 
-In our testing, every row of this table held on SDK 5.1.0 and 5.2.0 (see [The single-store DQL tables held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-held-on-sdk-510-and-520)).
+In our testing, every row of this table held (see [The single-store DQL tables of the guide held](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-of-the-guide-held)).
 
-Across devices, the same rules apply when the deletion came from another device. In our testing with SDK 5.1.0 and 5.2.0, the effects were these (see [Soft delete, husk, eviction, and tombstone behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-held-on-sdk-510-and-520)):
+Across devices, the same rules apply when the deletion came from another device. In our testing, the effects were these (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)):
 - **A seed for an `_id` that another device deleted** stays deleted if its content is identical. If its content differs, it becomes a document with `null` fields **on every device**. This also happens when a newly installed device seeds before it first connects.
-- **Two devices that seed the same `_id` with different content** are merged field by field: `{v: 'A', onlyA: 1}` and `{v: 'B', onlyB: 1}` became `{v: 'B', onlyA: 1, onlyB: 1}`. A field that both seeds set is decided by its value, not by which device seeded later. A regular `INSERT` of the same `_id` wins over the seed (see [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)).
+- **Two devices that seed the same `_id` with different content** are merged field by field: `{v: 'A', onlyA: 1}` and `{v: 'B', onlyB: 1}` became `{v: 'B', onlyA: 1, onlyB: 1}`. A field that both seeds set is decided by its value, not by which device seeded later. A regular `INSERT` of the same `_id` wins over the seed (see [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)).
 
 ```sql
 -- Default categories that every device creates at startup. Running this on
@@ -1013,7 +1010,7 @@ Instead of changing the meaning or unit of a field (`weight` from pounds to kilo
 
 - Change a field's type, remove it, or rename it without a versioning pattern. Old peers may crash or show wrong data. A change of CRDT type (for example, from a REGISTER to a MAP) leaves both values under the key, so app versions that declare the field differently read different values (see [Keep type declarations consistent](#keep-type-declarations-consistent)); according to Ditto's documentation, an index on such a field can also return wrong results (see [Strict mode and data types](indexing-and-performance.md#strict-mode-and-data-types)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** Renaming a field in place silently loses what old app versions write. In our testing, a new version renamed `qty` to `quantity` with `UPDATE orders SET quantity = qty UNSET qty` while an old version, offline, set `qty = 5`: depending on the order, the 5 was gone, or it came back in the old field that the new version did not read, and an old version that had already received the rename kept writing `qty` (see [Renaming a field in place hides older versions' edits](../knowledge/observations/merge-behavior.md#renaming-a-field-in-place-hides-older-versions-edits)). Reading both fields (`coalesce(quantity, qty)`) cannot recover the first case. Add the new field and roll it out in stages (see [A field that replaces another](#a-field-that-replaces-another)), or version the documents ([Pattern 1](#pattern-1-schema-version-in-a-composite-_id)).
+> **Note (SDK 5.3.1):** Renaming a field in place silently loses what old app versions write. In our testing, a new version renamed `qty` to `quantity` with `UPDATE orders SET quantity = qty UNSET qty` while an old version, offline, set `qty = 5`: depending on the order, the 5 was gone, or it came back in the old field that the new version did not read, and an old version that had already received the rename kept writing `qty` (see [Renaming a field in place hides older versions' edits](../knowledge/observations/merge-behavior.md#renaming-a-field-in-place-hides-older-versions-edits)). Reading both fields (`coalesce(quantity, qty)`) cannot recover the first case. Add the new field and roll it out in stages (see [A field that replaces another](#a-field-that-replaces-another)), or version the documents ([Pattern 1](#pattern-1-schema-version-in-a-composite-_id)).
 
 ### Pattern 1: Schema version in a composite `_id`
 
@@ -1058,7 +1055,7 @@ When a new field in the same documents replaces an old one (`weightKg` for `weig
 
 ### Changing CRDT types
 
-**Introduce a new field with the new type instead of changing the type of an existing one.** Changing how a field is typed (an array or a REGISTER object to a MAP, or a number to a COUNTER) is a breaking change too: the old and new values coexist under the same key and statements see different values depending on their declarations (see [Keep type declarations consistent](#keep-type-declarations-consistent)). In our testing with SDK 5.0.3, 5.1.0, and 5.2.0, an old app version wrote `SET stock = 9` while a new version concurrently ran `APPLY stock INCREMENT BY -1` as a COUNTER: after sync, the field held both `9` and `-1` (the new counter started at 0), and an undeclared `SELECT` returned whichever had been written later (see [Changing a register to a counter leaves both values](../knowledge/observations/merge-behavior.md#changing-a-register-to-a-counter-leaves-both-values)). For example, add `stockCount` as a COUNTER next to the old `stock` register, and give it its starting value as described in [A field that replaces another](#a-field-that-replaces-another).
+**Introduce a new field with the new type instead of changing the type of an existing one.** Changing how a field is typed (an array or a REGISTER object to a MAP, or a number to a COUNTER) is a breaking change too: the old and new values coexist under the same key and statements see different values depending on their declarations (see [Keep type declarations consistent](#keep-type-declarations-consistent)). In our testing, an old app version wrote `SET stock = 9` while a new version concurrently ran `APPLY stock INCREMENT BY -1` as a COUNTER: after sync, the field held both `9` and `-1` (the new counter started at 0), and an undeclared `SELECT` returned whichever had been written later (see [Changing a register to a counter leaves both values](../knowledge/observations/merge-behavior.md#changing-a-register-to-a-counter-leaves-both-values)). For example, add `stockCount` as a COUNTER next to the old `stock` register, and give it its starting value as described in [A field that replaces another](#a-field-that-replaces-another).
 
 ## Timestamps
 
@@ -1075,7 +1072,7 @@ Use one of two representations consistently within a field (in JavaScript, never
 
 > **Note:** A language's default date formatting can produce local time **without** a zone designator (for example, `2026-10-08T19:30:00.123456`; Dart's `toIso8601String()` does so for a local `DateTime`). DQL date functions return `MISSING` for such strings (`date_part`, `date_diff`, `date_add`, `date_cast`, and the others), and no error is raised. Convert to UTC and include the zone designator. <!-- lint-ignore -->
 
-**Use one fixed-precision helper for timestamps that are sorted or compared.** A language's default formatting may vary the precision: Dart's `toIso8601String()`, for example, includes microseconds on native platforms only when they are non-zero, so one device produces both `.123456Z` and `.123Z`. ISO strings sort chronologically as text only when they share the same format: `'2026-10-08T10:30:45.123456Z'` sorts before `'2026-10-08T10:30:45.123Z'` although it is later, because `4` comes before `Z` in string order, and `'2026-10-08T10:30:45Z'` sorts after `'2026-10-08T10:30:45.123Z'` because `Z` comes after `.` (see [JOIN, RETURNING, document ID, and timestamp statements held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#join-returning-document-id-and-timestamp-statements-held-on-sdk-510-and-520)). When a field is used in `ORDER BY`, range filters, or comparisons, produce every value with one helper that fixes the precision. The examples in this guide use such a helper for every timestamp; define it once in your app (see the code below).
+**Use one fixed-precision helper for timestamps that are sorted or compared.** A language's default formatting may vary the precision: Dart's `toIso8601String()`, for example, includes microseconds on native platforms only when they are non-zero, so one device produces both `.123456Z` and `.123Z`. ISO strings sort chronologically as text only when they share the same format: `'2026-10-08T10:30:45.123456Z'` sorts before `'2026-10-08T10:30:45.123Z'` although it is later, because `4` comes before `Z` in string order, and `'2026-10-08T10:30:45Z'` sorts after `'2026-10-08T10:30:45.123Z'` because `Z` comes after `.` (see [JOIN, RETURNING, document ID, and timestamp statements of the guide held](../knowledge/observations/dql-behavior.md#join-returning-document-id-and-timestamp-statements-of-the-guide-held)). When a field is used in `ORDER BY`, range filters, or comparisons, produce every value with one helper that fixes the precision. The examples in this guide use such a helper for every timestamp; define it once in your app (see the code below).
 
 ```sql
 -- ✅ GOOD: Consistent UTC timestamps from the one helper
@@ -1123,4 +1120,4 @@ Device clocks drift and can be set wrong. iOS clocks are usually within 100 ms o
 - Rely on your own timestamp fields to decide which of two conflicting writes should win. Ditto resolves concurrent register writes with its own Hybrid Logical Clock, independently of your fields; and if you compare your own timestamps at read time, a device with a fast clock always wins. Where order matters, model the data so that the merge cannot go wrong: a counter, a map keyed by ID, or an audit log with a derivation such as "most advanced state" (see [Event History and Audit Logs](#event-history-and-audit-logs)).
 - Use timestamps as document IDs (see [Document IDs](#document-ids)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** Ditto's last-writer-wins follows device clocks too: its Hybrid Logical Clock starts from the device's clock and, as our tests suggest, moves ahead to the clock of each running peer that the device syncs with, not to the timestamps of stored documents (see [A stored document with future timestamps does not advance Ditto's clock](../knowledge/observations/clocks-and-time.md#a-stored-document-with-future-timestamps-does-not-advance-dittos-clock)). In our testing, a device whose clock was 5 seconds ahead won over a write of the same field made 2 seconds later (see [A device whose clock runs ahead wins concurrent edits made within the clock difference](../knowledge/observations/clocks-and-time.md#a-device-whose-clock-runs-ahead-wins-concurrent-edits-made-within-the-clock-difference)), and a clock that ran ahead spread to every device that synced with that device, directly or through a hub, for every document, until every app that had run with the future time restarted or real time caught up (see [Clocks and Time](../knowledge/observations/clocks-and-time.md), [A clock running ahead spreads to devices that sync with it](../knowledge/observations/clocks-and-time.md#a-clock-running-ahead-spreads-to-devices-that-sync-with-it), and [Ditto's clock stays ahead until the app restarts](../knowledge/observations/clocks-and-time.md#dittos-clock-stays-ahead-until-the-app-restarts)). Fields that devices may write at the same time therefore need a shape whose merge does not depend on which write is later, as the list above describes.
+> **Note (SDK 5.3.1):** Ditto's last-writer-wins follows device clocks too: its Hybrid Logical Clock starts from the device's clock and, as our tests suggest, moves ahead to the clock of each running peer that the device syncs with, not to the timestamps of stored documents (see [A stored document with future timestamps does not advance Ditto's clock](../knowledge/observations/clocks-and-time.md#a-stored-document-with-future-timestamps-does-not-advance-dittos-clock)). In our testing, a device whose clock was 5 seconds ahead won over a write of the same field made 2 seconds later (see [A device whose clock runs ahead wins concurrent edits made within the clock difference](../knowledge/observations/clocks-and-time.md#a-device-whose-clock-runs-ahead-wins-concurrent-edits-made-within-the-clock-difference)), and a clock that ran ahead spread to every device that synced with that device, directly or through a hub, for every document, until every app that had run with the future time restarted or real time caught up (see [Clocks and Time](../knowledge/observations/clocks-and-time.md), [A clock running ahead spreads to devices that sync with it](../knowledge/observations/clocks-and-time.md#a-clock-running-ahead-spreads-to-devices-that-sync-with-it), and [Ditto's clock stays ahead until the app restarts](../knowledge/observations/clocks-and-time.md#dittos-clock-stays-ahead-until-the-app-restarts)). Fields that devices may write at the same time therefore need a shape whose merge does not depend on which write is later, as the list above describes.

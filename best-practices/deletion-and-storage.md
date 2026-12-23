@@ -30,38 +30,30 @@ DELETE FROM orders WHERE _id = :orderId
 What happens when a document is deleted:
 
 - **The values are removed.** Ditto keeps a small *tombstone* that consists of the document ID, metadata such as the deletion time, and the field names the document had at the time of deletion. All values are removed. Tombstones are internal and cannot be queried.
-- **The tombstone propagates.** Peers learn about the deletion through the tombstone. Tombstones are only shared with peers that have seen the document before it was deleted; a peer never receives a tombstone for a document it never knew about. As a consequence, in our testing, a device that never had the document accepted a stale copy from a device that had been offline and passed it on until it met a peer that held the tombstone (see [Soft delete, husk, eviction, and tombstone behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-held-on-sdk-510-and-520)).
+- **The tombstone propagates.** Peers learn about the deletion through the tombstone. Tombstones are only shared with peers that have seen the document before it was deleted; a peer never receives a tombstone for a document it never knew about. As a consequence, in our testing, a device that never had the document accepted a stale copy from a device that had been offline and passed it on until it met a peer that held the tombstone (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)).
 - **The document disappears locally at once.** After `DELETE`, the document no longer appears in `SELECT`, is not counted by `COUNT(*)`, and an `UPDATE` no longer matches it.
-- **The ID can be reused.** A later `INSERT` with the same `_id` creates a new document; fields of the deleted document do not reappear. The exception is edits that another device made to the old document concurrently (for example, while offline): in our testing, those fields merged into the new document, with their value when the edit was later than the deletion and as `null` when it was earlier (see [Husk documents](#husk-documents), [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null), and [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)).
+- **The ID can be reused.** A later `INSERT` with the same `_id` creates a new document; fields of the deleted document do not reappear. The exception is edits that another device made to the old document concurrently (for example, while offline): in our testing, those fields merged into the new document, with their value when the edit was later than the deletion and as `null` when it was earlier (see [Husk documents](#husk-documents), [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null), and [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)).
 
 **✅ DO:**
 - Target documents by ID with `WHERE _id = :id` or `WHERE _id IN :ids` (both are planned as an ID scan; see [Long ID lists are faster with USE IDS LIST than with WHERE _id IN](../knowledge/observations/performance-measurements.md#long-id-lists-are-faster-with-use-ids-list-than-with-where-_id-in)).
-- Use `RETURNING` (SDK 5.1+) when you need the content of the deleted documents, for example for an undo message or an audit record.
+- Use `RETURNING` when you need the content of the deleted documents, for example for an undo message or an audit record.
 - Make sure every device connects within the tombstone TTL (7 days by default; see [Tombstone TTL and reaping](#tombstone-ttl-and-reaping)), or use a soft delete instead.
 
 **❌ DON'T:**
-- Use `DELETE ... USE IDS ...` without a `WHERE` predicate while any device runs SDK 5.1.0, where it removes nothing (see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510) and [On SDK 5.1.0, DELETE and EVICT with USE IDS and no WHERE predicate remove nothing](../knowledge/observations/dql-behavior.md#on-sdk-510-delete-and-evict-with-use-ids-and-no-where-predicate-remove-nothing)). Use `WHERE _id IN :ids`, which works on every release; it gets slower with long lists, so split more than about 1,000 IDs into chunks of 1,000 (see [USE IDS](dql.md#use-ids)).
+- Pass thousands of IDs to one statement. `WHERE _id IN :ids` gets slower with long lists, so split more than about 1,000 IDs into chunks of 1,000 (see [USE IDS](dql.md#use-ids)).
 - Use `DELETE` for data that is updated concurrently on other devices (see [Husk documents](#husk-documents)).
 - Use `DELETE` to free space on one device; it removes the data for every peer. Use [EVICT](#evict) instead.
 
 ```sql
--- ✅ GOOD: Delete several documents by ID and capture what was removed (SDK 5.1+).
+-- ✅ GOOD: Delete several documents by ID and capture what was removed.
 -- With RETURNING, each row holds the document as it was before deletion.
 -- Arguments: {"ids": ["order-1", "order-2"]}
 DELETE FROM orders WHERE _id IN :ids RETURNING _id, status, total
 ```
 
-```sql
--- ✅ GOOD: planned as an ID scan, deletes the listed documents on every SDK 5.x release
-DELETE FROM orders WHERE _id IN :ids
+**Why:** The ID-based `WHERE` form removes exactly the documents you name, and it is planned as an ID scan. `RETURNING` is the only way to read a document's content after `DELETE`, because the tombstone keeps no values.
 
--- Deletes the listed documents on SDK 5.2.0, nothing on SDK 5.1.0, and is a syntax error on SDK 5.0
-DELETE FROM orders USE IDS LIST :ids
-```
-
-**Why:** The ID-based `WHERE` form is the reliable way to target specific documents for removal on every release (see [Some features that are not marked SDK 5.1+ fail on 5.0.3](../knowledge/observations/dql-behavior.md#some-features-that-are-not-marked-sdk-51-fail-on-503)), and `RETURNING` is the only way to read a document's content after `DELETE`, because the tombstone keeps no values.
-
-### Capturing deleted content with RETURNING (SDK 5.1+)
+### Capturing deleted content with RETURNING
 
 `RETURNING` on `DELETE` (and `EVICT`) returns the documents as they were **before** removal. Aggregates are allowed, which is convenient for counting:
 
@@ -69,7 +61,7 @@ DELETE FROM orders USE IDS LIST :ids
 DELETE FROM orders WHERE status = 'cancelled' AND createdAt < :cutoff RETURNING COUNT(*) AS removed
 ```
 
-The mutated document IDs of the result are still populated when `RETURNING` is used, but include `_id` in the `RETURNING` projection when you need the IDs. See [RETURNING (SDK 5.1+)](dql.md#returning-sdk-51) for the full syntax.
+The mutated document IDs of the result are still populated when `RETURNING` is used, but include `_id` in the `RETURNING` projection when you need the IDs. See [RETURNING](dql.md#returning) for the full syntax.
 
 ### Tombstone TTL and reaping
 
@@ -80,7 +72,7 @@ Tombstones do not live forever. Each device removes expired tombstones in a peri
 | `TOMBSTONE_TTL_ENABLED` | `true` | Expired tombstones are removed automatically |
 | `TOMBSTONE_TTL_HOURS` | `168` (7 days) | Age after which a tombstone is considered expired on this device |
 | `DAYS_BETWEEN_REAPING` | `1` | Days between reaping runs, by the device clock. On a new store, the first run happens at a random time within the first 10 minutes after the instance starts (`REAPER_TIMING_RANDOM_VARIATION_SECONDS`, default 600); later runs happen at startup, or while the instance runs, once this many days have passed since the previous run |
-| `TOMBSTONE_REAP_BATCH_SIZE` (SDK 5.1+) | `10000` | Expired tombstones are removed in bounded batches to limit peak memory |
+| `TOMBSTONE_REAP_BATCH_SIZE` | `10000` | Expired tombstones are removed in bounded batches to limit peak memory |
 
 ```sql
 SHOW ALL LIKE '%tombstone%'
@@ -88,28 +80,28 @@ SHOW ALL LIKE '%tombstone%'
 
 Consequences for your design:
 
-- **A device that is offline for longer than the TTL can resurrect deleted data.** If it reconnects after every other peer has already reaped the tombstone, nobody can tell it the document was deleted, and it shares its old copy again. This is known as "zombie data". In our testing with SDK 5.1.0 and 5.2.0, the deleted document came back on every device without an error or a warning; the only trace was the log line `Evicted ~1 tombstones from <collection> due to expired TTL` on the device that reaped (see [A device with an old copy resurrects a document after its tombstone is reaped](../knowledge/observations/storage-and-deletion.md#a-device-with-an-old-copy-resurrects-a-document-after-its-tombstone-is-reaped)).
+- **A device that is offline for longer than the TTL can resurrect deleted data.** If it reconnects after every other peer has already reaped the tombstone, nobody can tell it the document was deleted, and it shares its old copy again. This is known as "zombie data". In our testing, the deleted document came back on every device without an error or a warning; the only trace was the log line `Evicted ~1 tombstones from <collection> due to expired TTL` on the device that reaped (see [A device with an old copy resurrects a document after its tombstone is reaped](../knowledge/observations/storage-and-deletion.md#a-device-with-an-old-copy-resurrects-a-document-after-its-tombstone-is-reaped)).
 - **The TTL is measured from the tombstone's timestamp,** which follows the deleting device's clock unless that device has just received newer changes from a peer (see [Clock drift](data-modeling.md#clock-drift)). A deletion by a device whose clock is ahead therefore expires later, and one by a device whose clock is behind expires earlier (in our testing; see [A device with an old copy resurrects a document after its tombstone is reaped](../knowledge/observations/storage-and-deletion.md#a-device-with-an-old-copy-resurrects-a-document-after-its-tombstone-is-reaped)).
 - **Apps that run for short periods reap rarely.** The random delay before the first run is drawn again at every start, so an app that usually runs for less than 10 minutes reaps only at some of its starts; in our testing, six starts of 8 seconds each never reaped (see [A device with an old copy resurrects a document after its tombstone is reaped](../knowledge/observations/storage-and-deletion.md#a-device-with-an-old-copy-resurrects-a-document-after-its-tombstone-is-reaped)).
 - **Very short TTLs can make deletions fail to propagate**, because the tombstone may expire before it reaches the other peers. (`TOMBSTONE_TTL_HOURS` accepts values from 1 hour; `ALTER SYSTEM` rejects 0.)
 - **Never configure the Edge TTL (`TOMBSTONE_TTL_HOURS` on Small Peers) to exceed the Ditto Server TTL.** The Ditto Server always syncs documents, so a Small Peer tombstone that outlives the Ditto Server's own tombstone is sent back to the server repeatedly, which wastes resources. The Ditto Server tombstone TTL defaults to 30 days; changes to the server side go through Ditto support. <!-- lint-ignore -->
 
-If devices can legitimately stay offline longer than 7 days, you can raise `TOMBSTONE_TTL_HOURS` (staying at or below the Ditto Server TTL), or prefer a soft delete for that data. System parameters are not persisted, so set the value on every open, in the system parameters of `DittoConfig` (SDK 5.2+) or with `ALTER SYSTEM` (see [Applying System Parameters](setup-and-lifecycle.md#applying-system-parameters)):
+If devices can legitimately stay offline longer than 7 days, you can raise `TOMBSTONE_TTL_HOURS` (staying at or below the Ditto Server TTL), or prefer a soft delete for that data. System parameters are not persisted, so set the value on every open, in the system parameters of `DittoConfig` or with `ALTER SYSTEM` (see [Applying System Parameters](setup-and-lifecycle.md#applying-system-parameters)):
 
 ```sql
 -- Example: keep tombstones for 14 days on this device (must not exceed the
 -- Ditto Server TTL). Pass the same value in the system parameters of
--- DittoConfig on every open (SDK 5.2+), or run this after each open.
+-- DittoConfig on every open, or run this after each open.
 ALTER SYSTEM SET TOMBSTONE_TTL_HOURS = 336
 ```
 
 The code for passing system parameters when Ditto opens: [Flutter](platforms/flutter.md#dittoconfig-in-flutter) · [JavaScript](platforms/javascript.md#dittoconfig-in-javascript) · [Kotlin](platforms/kotlin.md#dittoconfig-in-kotlin) · [Swift](platforms/swift.md#dittoconfig-in-swift).
 
-Reaping can be expensive on devices with very many tombstones. The parameters `ENABLE_REAPER_PREFERRED_HOUR_SCHEDULING` and `REAPER_PREFERRED_HOUR` schedule reaping during off-hours. **Contact Ditto support before relying on them, and choose an hour during which the app runs**: a point-of-sale app that is closed at night and keeps the default hour 0 would never remove its tombstones. Ditto reads both parameters only at startup: `ALTER SYSTEM` accepts new values at runtime, but they are not applied. Set them through environment variables before the process starts, or, since SDK 5.2, in the system parameters of `DittoConfig` (see [DITTO_ environment variables set system parameters at startup](../knowledge/observations/configuration-and-diagnostics.md#ditto_-environment-variables-set-system-parameters-at-startup)). `REAPER_PREFERRED_HOUR` is an hour of the device's **local** time (0 to 23; 0 by default), and a device reaps only when it runs during that hour: in our testing with SDK 5.1.0 and 5.2.0, it checked at startup and then every hour after it had started, not at the start of that hour (see [Reaping at a preferred hour runs at startup or a whole number of hours later, within that hour](../knowledge/observations/storage-and-deletion.md#reaping-at-a-preferred-hour-runs-at-startup-or-a-whole-number-of-hours-later-within-that-hour)). WASM-based platforms (JavaScript Web and Flutter Web) do not support these parameters.
+Reaping can be expensive on devices with very many tombstones. The parameters `ENABLE_REAPER_PREFERRED_HOUR_SCHEDULING` and `REAPER_PREFERRED_HOUR` schedule reaping during off-hours. **Contact Ditto support before relying on them, and choose an hour during which the app runs**: a point-of-sale app that is closed at night and keeps the default hour 0 would never remove its tombstones. Ditto reads both parameters only at startup: `ALTER SYSTEM` accepts new values at runtime, but they are not applied. Set them in the system parameters of `DittoConfig`, or through environment variables before the process starts (see [DITTO_ environment variables set system parameters at startup](../knowledge/observations/configuration-and-diagnostics.md#ditto_-environment-variables-set-system-parameters-at-startup)). `REAPER_PREFERRED_HOUR` is an hour of the device's **local** time (0 to 23; 0 by default), and a device reaps only when it runs during that hour: in our testing, it checked at startup and then every hour after it had started, not at the start of that hour (see [Reaping at a preferred hour runs at startup or a whole number of hours later, within that hour](../knowledge/observations/storage-and-deletion.md#reaping-at-a-preferred-hour-runs-at-startup-or-a-whole-number-of-hours-later-within-that-hour)). WASM-based platforms (JavaScript Web and Flutter Web) do not support these parameters.
 
 ### Husk documents
 
-When one device deletes a document while another device concurrently updates it, the add-wins CRDT merges both operations field by field. The result is a *husk document*, and the document is **not** deleted. In SDK 5.1.0 and 5.2.0, the husk's shape depends on which operation was written first:
+When one device deletes a document while another device concurrently updates it, the add-wins CRDT merges both operations field by field. The result is a *husk document*, and the document is **not** deleted. In our testing, the husk's shape depends on which operation was written first (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)):
 
 ```text
 Initial:            {"_id": "abc123", "color": "red", "make": "Toyota", "year": 2020}
@@ -124,13 +116,13 @@ After merge:        {"_id": "abc123", "color": null}        // make, year: MISSI
 ```
 
 - **The document survives even when the DELETE is the later write.** In that case, the updated fields are `null` too, so the document is visible but holds no values.
-- **Fields the update did not touch are MISSING, not `null`.** `make IS NULL` is `false` and `make IS MISSING` is `true`. The [deletion documentation](https://docs.ditto.live/sdk/latest/crud/delete) shows these fields as `null`, but SDK 5.1.0 and 5.2.0 leave them missing; make code that reads husk documents handle both cases.
+- **Fields the update did not touch are MISSING, not `null`.** `make IS NULL` is `false` and `make IS MISSING` is `true`. The [deletion documentation](https://docs.ditto.live/sdk/latest/crud/delete) shows these fields as `null`, but they were missing in the same tests; make code that reads husk documents handle both cases.
 - Husks count in `SELECT COUNT(*)`, but a value filter such as `WHERE year >= 2000` excludes them.
 - Running the `DELETE` again after the merge removes the husk on every device.
 
-In our testing, these shapes were consistent for both orders of operations, regardless of which device issued the `DELETE` (see [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null) and [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520)). Every point of the list above held on SDK 5.1.0 and 5.2.0 (see [Soft delete, husk, eviction, and tombstone behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-held-on-sdk-510-and-520)).
+In our testing, these shapes were consistent for both orders of operations, regardless of which device issued the `DELETE` (see [A key added concurrently survives a later removal as null](../knowledge/observations/merge-behavior.md#a-key-added-concurrently-survives-a-later-removal-as-null) and [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held)). Every point of the list above held (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** A counter in a husk document is 0. In our testing, when one device deleted a stock document whose counter stood at 10 while another device added -3, the document came back as `{_id, cnt: 0}` in both orders, and `UNSET` of a map entry that held a counter left `{qty: 0}` the same way; with a soft-delete flag instead, the count was kept (see [Deleting a counter during a concurrent increment leaves a husk](../knowledge/observations/merge-behavior.md#deleting-a-counter-during-a-concurrent-increment-leaves-a-husk)). Remove documents and entries that hold counts, such as stock items, with a flag (see [Soft Delete](#soft-delete)).
+> **Note (SDK 5.3.1):** A counter in a husk document is 0. In our testing, when one device deleted a stock document whose counter stood at 10 while another device added -3, the document came back as `{_id, cnt: 0}` in both orders, and `UNSET` of a map entry that held a counter left `{qty: 0}` the same way; with a soft-delete flag instead, the count was kept (see [Deleting a counter during a concurrent increment leaves a husk](../knowledge/observations/merge-behavior.md#deleting-a-counter-during-a-concurrent-increment-leaves-a-husk)). Remove documents and entries that hold counts, such as stock items, with a flag (see [Soft Delete](#soft-delete)).
 
 A related effect can occur on a single device: inserting a document with `INITIAL DOCUMENTS` for an `_id` that was previously deleted can produce a document whose fields are all `null`, because the tombstone is newer than the "initial" data (see [Default Data with INITIAL Documents](data-modeling.md#default-data-with-initial-documents) for when this happens).
 
@@ -157,7 +149,7 @@ There is no `DROP COLLECTION` statement. `DELETE FROM orders` without a `WHERE` 
 **Set `isDeleted = true` and `deletedAt` in one `UPDATE`, filter every query with `coalesce(isDeleted, false) = false`, and plan the cleanup from the start.** A soft delete marks a document as deleted with an ordinary `UPDATE` instead of removing it. Because the flag is just a field, it syncs like any other change and has none of the tombstone limitations:
 
 - **No TTL dependency:** the flag stays on the document, so a device that was offline for weeks still learns that the document is deleted.
-- **No husk documents:** a concurrent update merges with the flag instead of resurrecting a partially deleted document. In our testing, an edit made offline on another device was kept, and the document stayed flagged (see [The merge table held on SDK 5.1.0 and 5.2.0](../knowledge/observations/merge-behavior.md#the-merge-table-held-on-sdk-510-and-520) and [Deleting a counter during a concurrent increment leaves a husk](../knowledge/observations/merge-behavior.md#deleting-a-counter-during-a-concurrent-increment-leaves-a-husk)).
+- **No husk documents:** a concurrent update merges with the flag instead of resurrecting a partially deleted document. In our testing, an edit made offline on another device was kept, and the document stayed flagged (see [The merge table of the guide held](../knowledge/observations/merge-behavior.md#the-merge-table-of-the-guide-held) and [Deleting a counter during a concurrent increment leaves a husk](../knowledge/observations/merge-behavior.md#deleting-a-counter-during-a-concurrent-increment-leaves-a-husk)).
 - **Recoverable:** setting the flag back to `false` restores the document. If one device soft-deletes a document while another restores it, the later write wins.
 
 The trade-off is that soft-deleted documents still occupy storage and must be filtered out of every query, so you need a cleanup step (see [Soft delete, subscriptions, and cleanup](#soft-delete-subscriptions-and-cleanup)).
@@ -218,11 +210,11 @@ See [MISSING and NULL](dql.md#missing-and-null) for the general rules.
 | `(isDeleted IS MISSING OR isDeleted IS NULL OR isDeleted = false)` with an index on `isDeleted` | Index scan (returns the same documents as the `coalesce` form) |
 | `isDeleted = false` with an index on `isDeleted`, when every document is guaranteed to have the field | Index scan |
 
-In our testing, every row of this table held on SDK 5.1.0 and 5.2.0 (see [The single-store DQL tables held on SDK 5.1.0 and 5.2.0](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-held-on-sdk-510-and-520)).
+In our testing, every row of this table held (see [The single-store DQL tables of the guide held](../knowledge/observations/dql-behavior.md#the-single-store-dql-tables-of-the-guide-held)).
 
-Flagged documents cost query time until they are removed, while tombstones and evicted documents do not: in our testing with SDK 5.1.0 and 5.2.0, 49,000 flagged documents next to 1,000 live ones made `COUNT(*)` and filtered queries 15 to 20 times slower, and with `isDeleted` on every document, an index on it, and `isDeleted = false` as the condition, they were back close to the speed of a collection without flagged documents (see [Tombstones and evicted documents do not slow queries, but flagged documents do](../knowledge/observations/performance-measurements.md#tombstones-and-evicted-documents-do-not-slow-queries-but-flagged-documents-do)).
+Flagged documents cost query time until they are removed, while tombstones and evicted documents do not: in our testing, 49,000 flagged documents next to 1,000 live ones added about 50 ms to every `COUNT(*)` and filtered query, which take about 1 ms without them, and with `isDeleted` on every document, an index on it, and `isDeleted = false` as the condition, they were back close to the speed of a collection without flagged documents (see [Tombstones and evicted documents do not slow queries, but flagged documents do](../knowledge/observations/performance-measurements.md#tombstones-and-evicted-documents-do-not-slow-queries-but-flagged-documents-do)).
 
-In most screens, the soft-delete condition is combined with a more selective predicate (a status, a customer ID, a date range). Index that predicate, keep the `coalesce` form for correctness, and confirm the plan with [ADVISE](indexing-and-performance.md#advise-sdk-51) or [EXPLAIN](indexing-and-performance.md#explain-and-profile).
+In most screens, the soft-delete condition is combined with a more selective predicate (a status, a customer ID, a date range). Index that predicate, keep the `coalesce` form for correctness, and confirm the plan with [ADVISE](indexing-and-performance.md#advise) or [EXPLAIN](indexing-and-performance.md#explain-and-profile).
 
 ```sql
 -- Index-friendly equivalent of coalesce(isDeleted, false) = false
@@ -232,7 +224,7 @@ WHERE isDeleted IS MISSING OR isDeleted IS NULL OR isDeleted = false
 
 ### Soft delete, subscriptions, and cleanup
 
-The deletion flag is an ordinary update, but a subscription that excludes soft-deleted documents (for example `WHERE coalesce(isDeleted, false) = false`) changes which documents a device receives and stores. In our testing with SDK 5.1.0 and 5.2.0, a device with such a subscription received these changes to a document it already held (see [Soft delete, husk, eviction, and tombstone behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-held-on-sdk-510-and-520)):
+The deletion flag is an ordinary update, but a subscription that excludes soft-deleted documents (for example `WHERE coalesce(isDeleted, false) = false`) changes which documents a device receives and stores. In our testing, a device with such a subscription received these changes to a document it already held (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)):
 
 | Change made on another peer | Reached the device |
 |---|---|
@@ -306,7 +298,7 @@ The code for such a retention service: [Flutter](platforms/flutter.md#subscripti
 
 ## EVICT
 
-**Evict only documents that no active subscription on the device matches: cancel or narrow the subscriptions first, and evict the complement of what remains.** `EVICT` removes documents from the **local** store only. It has the same shape as `DELETE`, including `WHERE`, `LIMIT`, and `RETURNING` (SDK 5.1+):
+**Evict only documents that no active subscription on the device matches: cancel or narrow the subscriptions first, and evict the complement of what remains.** `EVICT` removes documents from the **local** store only. It has the same shape as `DELETE`, including `WHERE`, `LIMIT`, and `RETURNING`:
 
 ```sql
 EVICT FROM orders WHERE createdAt < :cutoff
@@ -316,8 +308,8 @@ What eviction does and does not do:
 
 - The documents are removed from this device immediately and disappear from local queries.
 - The removal is not propagated to other peers and no tombstone is created. The documents remain on every other peer, including the Ditto Server. (Each eviction still triggers a resync with every connected peer; see the **Why** below.)
-- The same `_id` can be inserted again later without a conflict. The new insert is not a new document across the mesh: in our testing with SDK 5.1.0 and 5.2.0, it merged with the copies that other peers still held, so fields from both appeared (see [Inserting with an evicted document's ID merges with the old version](../knowledge/observations/storage-and-deletion.md#inserting-with-an-evicted-documents-id-merges-with-the-old-version)). To start over without the old fields, use a new ID.
-- **If an active subscription on this device still matches an evicted document, connected peers notice that it is missing and sync it back.** In our testing with SDK 5.1.0 and 5.2.0, such a document came back in about 0.26 seconds (see [Soft delete, husk, eviction, and tombstone behavior held on SDK 5.1.0 and 5.2.0](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-held-on-sdk-510-and-520)). This can turn into a loop of evicting and re-syncing.
+- The same `_id` can be inserted again later without a conflict. The new insert is not a new document across the mesh: in our testing, it merged with the copies that other peers still held, so fields from both appeared (see [Inserting with an evicted document's ID merges with the old version](../knowledge/observations/storage-and-deletion.md#inserting-with-an-evicted-documents-id-merges-with-the-old-version)). To start over without the old fields, use a new ID.
+- **If an active subscription on this device still matches an evicted document, connected peers notice that it is missing and sync it back.** In our testing, such a document came back in about 0.26 seconds (see [Soft delete, husk, eviction, and tombstone behavior of the guide held](../knowledge/observations/storage-and-deletion.md#soft-delete-husk-eviction-and-tombstone-behavior-of-the-guide-held)). This can turn into a loop of evicting and re-syncing.
 
 **✅ DO:**
 - Cancel or narrow the affected subscriptions **before** evicting, and evict only documents that are outside the scope of every remaining subscription.
@@ -328,7 +320,6 @@ What eviction does and does not do:
 **❌ DON'T:**
 - Evict documents and then register a subscription that matches them again (for example `SELECT * FROM orders`): the evicted data syncs straight back.
 - Evict frequently (for example on every screen change).
-- Use `EVICT ... USE IDS ...` without a `WHERE` clause while any device runs SDK 5.1.0, where it removes nothing (see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510)); use `WHERE _id IN :ids`.
 
 ```sql
 -- ❌ BAD: Cancel the subscription and evict...
@@ -405,7 +396,7 @@ Batching keeps individual write transactions short (see [Evicting in chunks cost
 ### Eviction frequency
 
 - Evict on a regular schedule, but no more than about once per day, during periods of minimal disruption such as after hours.
-- Since SDK 5.1, Ditto writes a warning-level log entry when post-eviction session cleanup runs too frequently within a sliding window, signaling that excessive evictions may cause sync overhead on connected peers. Treat this warning as a sign to evict less often, but do not take its absence as a sign that you evict rarely enough: in our testing on SDK 5.2.0, 40 evictions of one document each, 0.5 seconds apart on two connected devices, produced no such warning (see [Deletion flags and DELETE transfer little, and eviction under a subscription refetches](../knowledge/observations/storage-and-deletion.md#deletion-flags-and-delete-transfer-little-and-eviction-under-a-subscription-refetches)).
+- Ditto writes a warning-level log entry when post-eviction session cleanup runs too frequently within a sliding window, signaling that excessive evictions may cause sync overhead on connected peers. Treat this warning as a sign to evict less often, but do not take its absence as a sign that you evict rarely enough: in our testing, 40 evictions of one document each, 0.5 seconds apart on two connected devices, produced no such warning (see [Deletion flags and DELETE transfer little, and eviction under a subscription refetches](../knowledge/observations/storage-and-deletion.md#deletion-flags-and-delete-transfer-little-and-eviction-under-a-subscription-refetches)).
 - Local `DELETE` and `EVICT` execution is fast, but the sync cost of each eviction on connected peers still applies.
 
 > **Advanced:** The system parameter `DISABLE_REPLICATION_GC_ON_EVICT` (default `false`) stops each eviction from triggering immediate per-peer replication metadata cleanup; the periodic background garbage collection still reclaims metadata for disconnected peers once they exceed its TTL (about 7 days by default). It is an opt-in setting for deployments where eviction-time filesystem work contributes to write latency. Leave it at the default unless profiling shows that problem.
@@ -453,7 +444,7 @@ ORDER BY timestamp ASC
 
 The code for reading a storage snapshot: [Flutter](platforms/flutter.md#logging-in-flutter) · [JavaScript](platforms/javascript.md#logging-in-javascript) · [Kotlin](platforms/kotlin.md#logging-in-kotlin) · [Swift](platforms/swift.md#logging-in-swift).
 
-**SQLite write-ahead log (SDK 5.2+)**: Ditto's store is built on SQLite, which writes changes to a write-ahead log (WAL) before folding them into the database file. On devices that run for weeks, this log could grow without bound. Since 5.2, Small Peers keep the WAL in check and reclaim free disk space automatically (system parameters `BACKEND_SQLITE3_ENABLE_WAL_SIZE_MONITOR` and `BACKEND_SQLITE3_ENABLE_INCREMENTAL_VACUUM_RECLAIM`, both on by default). If the WAL keeps growing past `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` (1 GiB by default), Ditto logs a warning; the usual cause is a read transaction that stays open for a long time. The current size is in `system:system_info`, where each key can appear several times with different timestamps (recorded about once a minute in our testing; see [On SDK 5.2.0, system:system_info keeps old rows of each storage value](../knowledge/observations/storage-and-deletion.md#on-sdk-520-systemsystem_info-keeps-old-rows-of-each-storage-value)), so take the latest row of each key:
+**SQLite write-ahead log**: Ditto's store is built on SQLite, which writes changes to a write-ahead log (WAL) before folding them into the database file. Small Peers keep the WAL in check and reclaim free disk space automatically (system parameters `BACKEND_SQLITE3_ENABLE_WAL_SIZE_MONITOR` and `BACKEND_SQLITE3_ENABLE_INCREMENTAL_VACUUM_RECLAIM`, both on by default). If the WAL keeps growing past `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` (1 GiB by default), Ditto logs a warning; the usual cause is a read transaction that stays open for a long time. The current size is in `system:system_info`, where each key can appear several times with different timestamps (they are recorded only periodically; see [system:system_info keeps old rows of each storage value](../knowledge/observations/storage-and-deletion.md#systemsystem_info-keeps-old-rows-of-each-storage-value)), so take the latest row of each key:
 
 ```sql
 -- wal_current_size_bytes, wal_peak_size_bytes, checkpoint_busy_percent, auto_vacuum
@@ -462,10 +453,10 @@ WHERE namespace = 'backend_sqlite3'
 ORDER BY timestamp DESC
 ```
 
-Deleted and evicted data leaves free space inside the database files. Later writes reuse it, but the files shrink only when the automatic reclaim runs: by default only once the free space exceeds `BACKEND_SQLITE3_INCREMENTAL_VACUUM_THRESHOLD_BYTES` (100 MB), and then, by the default batch size and interval, by at most about 4 MB an hour (1,000 pages a run, one run an hour; a calculation, not a measurement), so `fs_usage_store` does not drop after you evict less than that, and SDK 5.1.0 does not reclaim at all (in our testing; see [Evicting data does not free disk space at once](../knowledge/observations/storage-and-deletion.md#evicting-data-does-not-free-disk-space-at-once)). Even a small store uses tens of megabytes: since 5.1, after a few thousand writes, the WAL of the document store and that of the attachment store each reached about 20 MB (see [Since SDK 5.1, the write-ahead log grows to about 20 MB](../knowledge/observations/storage-and-deletion.md#since-sdk-51-the-write-ahead-log-grows-to-about-20-mb)).
+Deleted and evicted data leaves free space inside the database files. Later writes reuse it, but the files shrink only when the automatic reclaim runs: by default only once the free space exceeds `BACKEND_SQLITE3_INCREMENTAL_VACUUM_THRESHOLD_BYTES` (100 MB), and then, by the default batch size and interval, by at most about 4 MB an hour (1,000 pages a run, one run an hour; a calculation, not a measurement), so `fs_usage_store` does not drop after you evict less than that (in our testing; see [Evicting data does not free disk space at once](../knowledge/observations/storage-and-deletion.md#evicting-data-does-not-free-disk-space-at-once)). Even a small store can use hundreds of megabytes while the app runs: in our testing, 10,000 updates of one small document grew the WAL of the document store to between 100 and 240 MB, and closing Ditto removed it (see [The write-ahead log can grow to over 200 MB](../knowledge/observations/storage-and-deletion.md#the-write-ahead-log-can-grow-to-over-200-mb)).
 
 **❌ DON'T:**
 
-- Register a long-lived observer on `system:system_info`: it fires often even when nothing changed (every 500 ms in 5.1.0, and twice about every second in 5.2.0, mostly with identical results; see [Observers of system:system_info keep firing while nothing changes](../knowledge/observations/observer-behavior.md#observers-of-systemsystem_info-keep-firing-while-nothing-changes)). Query it with `execute` when you need it.
+- Register a long-lived observer on `system:system_info`: it fires often even when nothing changed (twice about every second, mostly with identical results; see [Observers of system:system_info keep firing while nothing changes](../knowledge/observations/observer-behavior.md#observers-of-systemsystem_info-keep-firing-while-nothing-changes)). Query it with `execute` when you need it.
 
 To keep storage under control, combine monitoring with a retention policy ([EVICT](#evict)) and keep individual documents small (see [Document Size Limits](data-modeling.md#document-size-limits)).

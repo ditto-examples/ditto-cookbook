@@ -5,11 +5,11 @@ description: "Ditto SDK testing strategies in Flutter, JavaScript, Kotlin, or Sw
 
 # Ditto Testing Strategies
 
-How to test code that uses Ditto: a real local store per test for DQL, write shapes, filters, and lifecycle, and several synced peers in one process for merges. Targets Ditto SDK 5.2.0 in every SDK; tests are described as statements and expected results, and the test code is per SDK.
+How to test code that uses Ditto: a real local store per test for DQL, write shapes, filters, and lifecycle, and several synced peers in one process for merges. Targets Ditto SDK 5.3.1 in every SDK; tests are described as statements and expected results, and the test code is per SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -18,7 +18,7 @@ How to test code that uses Ditto: a real local store per test for DQL, write sha
 
 - DQL statements that fail to parse or plan only at runtime, and hot queries that silently lose their index scan
 - Soft-delete filters that hide documents where the flag is missing or null
-- `DELETE`/`EVICT` statements that complete without removing anything (for example `USE IDS` without a `WHERE` predicate on devices that run SDK 5.1.0)
+- `DELETE`/`EVICT` statements that complete without removing anything
 - Write shapes that merge badly (whole-document rewrites, arrays instead of maps, `SET` that keeps old map keys) introduced by a refactoring
 - Upserts that rewrite unchanged data
 - Observers and stream subscriptions that are never cancelled
@@ -54,14 +54,14 @@ Test layers (`§ Testing Strategies`):
 
 ### 1. Give every test its own local store, and never start sync in it (CRITICAL)
 
-Many problems in Ditto apps come from the data model and the queries, and are cheap to catch against a **real local store** on one device. Open a small-peers-only instance (the default connection mode) in a fresh temporary persistence directory per test, and close it when the test ends, also when it fails. **Note (SDK 5.2.0):** in Flutter, close the test stores after the last test of the file instead: a process that closed one store per test, each with a subscription or a transaction, stopped at a later `Ditto.open()` (`§ A local-store test helper in Flutter`). The local store works without a license, so such tests need no token and no network and can run in CI.
+Many problems in Ditto apps come from the data model and the queries, and are cheap to catch against a **real local store** on one device. Open a small-peers-only instance (the default connection mode) in a fresh temporary persistence directory per test, and close it when the test ends, also when it fails. The local store works without a license, so such tests need no token and no network and can run in CI.
 
 **✅ DO**:
 - Use one helper (`local-store-test-helper` in `examples/<sdk>/`): temporary directory, cleanup that closes Ditto and deletes the directory, the app's system parameters, and its index setup.
-- Use the same system parameters (for example `DQL_STRICT_MODE`) as the app, through the system parameters of `DittoConfig` (SDK 5.2+; on 5.1, `ALTER SYSTEM` after opening), and the same indexes; system parameters change how statements behave and are not persisted.
+- Use the same system parameters (for example `DQL_STRICT_MODE`) as the app, through the system parameters of `DittoConfig`, and the same indexes; system parameters change how statements behave and are not persisted.
 
 **❌ DON'T**:
-- Share one persistence directory between tests or open it twice. **Note (SDK 5.1.0):** in Flutter, a second open of an open directory never completed (5.2.0 fails after about a second).
+- Share one persistence directory between tests or open it twice. A second open of an open directory fails after about a second.
 - Start sync in local store tests. It is not needed, and in small-peers-only mode it throws until a valid offline license token is set.
 
 `§ Testing Strategies`, `§ A Test Helper for a Local Store`, `§ Initializing Ditto`, `§ One instance per persistence directory`, `§ Applying System Parameters` · Helper: `local-store-test-helper` in `examples/<sdk>/`, [reference/test-helpers.md](reference/test-helpers.md)
@@ -101,12 +101,12 @@ SELECT _id FROM orders WHERE coalesce(isDeleted, false) = false ORDER BY _id
 
 ### 5. Assert how many documents a DELETE or EVICT removed (CRITICAL)
 
-A deletion statement can complete without removing anything. Assert the result's mutated document IDs and the remaining rows. This also catches SDK 5.1.0, where `DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate (no `WHERE` clause, or `WHERE true`) removes nothing (`§ Known Issues in SDK 5.1.0`). Run the same tests on every SDK release that devices in the field use.
+A deletion statement can complete without removing anything. Assert the result's mutated document IDs and the remaining rows. It can happen when an ID or a type does not match, and on older releases through issues of the SDK (`§ Issues Fixed Since Earlier Releases`). Run the same tests on every SDK release that devices in the field use.
 
 **✅ DO**: run `DELETE FROM orders WHERE _id IN :ids` with two IDs, then assert two mutated document IDs.
 **❌ DON'T**: Assume a statement that did not throw removed the documents.
 
-Tombstone expiry, husk documents, and "zombie data" from devices offline longer than the tombstone TTL involve several peers; cover them in multi-peer tests (rule 10). `§ Testing Deletion and Soft Delete`, `§ DELETE and Tombstones`, `§ Known Issues in SDK 5.1.0`
+Tombstone expiry, husk documents, and "zombie data" from devices offline longer than the tombstone TTL involve several peers; cover them in multi-peer tests (rule 10). `§ Testing Deletion and Soft Delete`, `§ DELETE and Tombstones`
 
 ### 6. Test the write shape of merge-sensitive writes (HIGH)
 
@@ -132,9 +132,9 @@ Keep the app's DQL statements as constants in one place (for example a repositor
 EXPLAIN SELECT * FROM orders WHERE status = :status ORDER BY createdAt DESC
 ```
 
-A later change to the query or to strict mode (which disables index scans in 5.1.0 and 5.2.0) then fails the test. During development, `ADVISE` (SDK 5.1+) suggests the indexes these statements need.
+A later change to the query or to strict mode (which disables index scans) then fails the test. During development, `ADVISE` suggests the indexes these statements need.
 
-`§ Validating DQL in Tests`, `§ EXPLAIN and PROFILE`, `§ Strict Mode`, `§ ADVISE (SDK 5.1+)` · Example: [reference/local-store-tests.md](reference/local-store-tests.md#validating-dql-in-tests)
+`§ Validating DQL in Tests`, `§ EXPLAIN and PROFILE`, `§ Strict Mode`, `§ ADVISE` · Example: [reference/local-store-tests.md](reference/local-store-tests.md#validating-dql-in-tests)
 
 ### 8. Test observer delivery and cleanup (HIGH)
 
@@ -165,12 +165,12 @@ SELECT _id, status FROM orders
 
 Concurrent edits, merges, deletion propagation, multi-hop relay, and attachment fetching across peers need sync between real instances. Most of these tests do not need physical devices: several instances in one test process can sync over TCP on `127.0.0.1`.
 
-- Each peer has its own persistence directory; all peers of a group share one Database ID. Give each group in a test, and each test process that can run at the same time, its own port and Database ID: a second hub listened on a port already in use without an error, and reconnecting clients moved to it and mixed the groups (SDK 5.1.0 and 5.2.0).
+- Each peer has its own persistence directory; all peers of a group share one Database ID. Give each group in a test, and each test process that can run at the same time, its own port and Database ID: a second hub listened on a port already in use without an error, and reconnecting clients moved to it and mixed the groups.
 - Disable peer-to-peer transports; peer 0 listens on `127.0.0.1`, the others connect to it (and listen on `127.0.0.1` only).
 - Small-peers-only sync needs an **offline license token**: starting sync fails until `setOfflineOnlyLicenseToken` has set a valid token. Without one, tests are limited to a single local store.
 - **✅ DO**: Make the concurrent writes while the peers are disconnected (stop sync on every peer, write, reconnect), then wait with a timeout until every peer returns the same rows.
 - **❌ DON'T**: Write while the peers are connected and call it a merge test; the writes reach the other peers within milliseconds.
-- A listening peer accepted at most 6 TCP connections by default in testing with SDK 5.1.0 and 5.2.0 (`MESH_CHOOSER_MAX_WLAN_CONNECTIONS`), so keep the peer count at 7 or below. The Flutter multi-peer test file was verified with `ditto_live` 5.1.0 and has not yet been run with 5.2.0. For a relay test, chain the peers: A listens, B listens and connects to A, C connects to B.
+- A listening peer accepted at most 6 TCP connections by default in testing (`MESH_CHOOSER_MAX_WLAN_CONNECTIONS`), so keep the peer count at 7 or below. For a relay test, chain the peers: A listens, B listens and connects to A, C connects to B.
 
 `§ Testing on Multiple Devices`, `§ Several peers in one test process`, `§ Transport Configuration` · Helpers and test: `multi-peer-test` in `examples/<sdk>/`, [reference/multi-peer-tests.md](reference/multi-peer-tests.md)
 
@@ -194,7 +194,7 @@ Pass the offline license token to tests from a CI secret, for example an environ
 ## Checklist
 
 - [ ] Ditto is behind a repository interface; UI and business logic tests use a mock
-- [ ] Each Ditto test opens its own temporary persistence directory and closes it when the test ends (Flutter 5.2.0: after the file's last test)
+- [ ] Each Ditto test opens its own temporary persistence directory and closes it when the test ends
 - [ ] Local store tests never start sync
 - [ ] Tests apply the app's system parameters and indexes
 - [ ] Ditto tests run where the SDK runs (Flutter `integration_test`, Node.js, instrumented tests, Swift Testing or XCTest)

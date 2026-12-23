@@ -1,4 +1,4 @@
-# Query Optimization (SDK 5.2)
+# Query Optimization (SDK 5.3.1)
 
 How to keep local queries and observers fast. Extracted from the guide sections `§ Working with Query Results`, `§ Reading Data with SELECT`, and `§ Indexing and Query Performance`. Index creation, `ADVISE`, `EXPLAIN`, and `PROFILE` are covered in the performance-observability skill.
 
@@ -29,7 +29,7 @@ How to keep local queries and observers fast. Extracted from the guide sections 
 | Release | Garbage collection | Garbage collection | `close()`, or read inside the mapping function of `execute` | Automatic reference counting |
 | Decimal numbers | A `double`, and integers an `int`: read numbers as `num` | A `number` (`10.0` is stored as an integer) | A decimal that a 32-bit float holds exactly, such as `7.5`, is a `FloatValue`: `doubleOrNull` returns `null` | Such a value is a `Float`: `as? Double` returns `nil`; read `as? NSNumber` |
 
-- The commit ID is empty for reads and, inside a transaction, until it commits. A write that changed nothing (no mutated IDs) still gets one, which peers confirm only with their next sync exchange (up to about 27 s; SDK 5.1.0 and 5.2.0): track it only when something changed. With `RETURNING`, treat `items` as the result and project `_id` when you need the IDs.
+- The commit ID is empty for reads and, inside a transaction, until it commits. A write that changed nothing (no mutated IDs) still gets one, which peers confirm only with their next sync exchange (up to about 27 s): track it only when something changed. With `RETURNING`, treat `items` as the result and project `_id` when you need the IDs.
 - Read the rows once and convert them to plain values or model objects right away; project only the fields you need.
 - Do not store result or row objects in state, caches, or across observer callbacks: they reference native memory.
 - See `§ Working with Query Results` and `query-result-handling` in `../examples/<sdk>/`; the SDK pages' *Query results in <SDK>* sections show each SDK's model mapping.
@@ -65,7 +65,7 @@ ORDER BY createdAt DESC, _id DESC LIMIT :pageSize
 ## Counting and Existence
 
 - Count with `SELECT COUNT(*) ...`, not by loading documents and counting them.
-- A full-collection `COUNT(*)` is answered by a dedicated count scan (SDK 5.1+) without reading documents. A filtered `COUNT(*)` still evaluates the filter, so index the filtered fields (in testing with SDK 5.1.0 and 5.2.0 on 20,000 documents: 1.8 ms for the full count, 20 to 28 ms filtered without an index, 6 ms with one).
+- A full-collection `COUNT(*)` is answered by a dedicated count scan without reading documents. A filtered `COUNT(*)` still evaluates the filter, so index the filtered fields (in testing on 20,000 documents: 1.8 ms for the full count, 20 to 28 ms filtered without an index, 6 ms with one).
 - Check existence with `SELECT _id ... LIMIT 1`.
 
 ```sql
@@ -106,13 +106,13 @@ The planner chooses indexes by rules, not data statistics. `EXPLAIN` shows these
 | `SELECT COUNT(*) FROM orders` (no `WHERE`) | Count scan |
 
 - Index the full nested path you filter on (`address.city`).
-- Keep type declarations consistent: according to Ditto's documentation, only the most recently written CRDT type of a field is indexed, so a field written with different declarations (for example once as `REGISTER` and once as `MAP`) can give incorrect or mis-ordered index results. In our testing with SDK 5.1.0 and 5.2.0, results were the same with and without the index (queries that declared a type did not use it), but reads with different declarations returned different values (`§ Keep type declarations consistent`). Do not index fields that are written with more than one type.
-- With `DQL_STRICT_MODE = true`, the planner of SDK 5.1.0 and 5.2.0 does not use secondary indexes (queries fall back to a collection scan); ID lookups and full-collection `COUNT(*)` are not affected. Keep the default (`false`) if you rely on indexes.
+- Keep type declarations consistent: according to Ditto's documentation, only the most recently written CRDT type of a field is indexed, so a field written with different declarations (for example once as `REGISTER` and once as `MAP`) can give incorrect or mis-ordered index results. In our testing, results were the same with and without the index (queries that declared a type did not use it), but reads with different declarations returned different values (`§ Keep type declarations consistent`). Do not index fields that are written with more than one type.
+- With `DQL_STRICT_MODE = true`, the planner does not use secondary indexes (queries fall back to a collection scan); ID lookups and full-collection `COUNT(*)` are not affected. Keep the default (`false`) if you rely on indexes.
 - In-memory stores (Flutter Web, the JavaScript SDK in browsers) do not support indexes.
 
 ## Composite Indexes and Covering Scans
 
-Composite indexes (SDK 5.1+): put equality fields first and the range or sort field last, and match the sort direction. On SDK 5.1.0, keep all keys of an index in one direction: with an index that mixes `ASC` and `DESC` keys, such as the one below, 5.1.0 returns the results in the wrong order (and the wrong documents with `LIMIT`). Use `(customerId, createdAt)` there and accept the extra sort step (`§ Known Issues in SDK 5.1.0`).
+Composite indexes: put equality fields first and the range or sort field last, and match the sort direction.
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_orders_customer_createdAt ON orders (customerId, createdAt DESC)
@@ -131,7 +131,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status)
 SELECT _id, status FROM orders WHERE status = :status
 ```
 
-On SDK 5.1.0, an indexed query that projects fields and sorts by one of them can return the rows in the wrong order; use `SELECT *` for sorted queries that use an index there, or sort in your code. Other planner issues of 5.1.0 that 5.2.0 fixes: a comparison with the constant on the left (`1 < a`) can return wrong results through an index, so write the field on the left (`a > 1`); and long `AND` or `OR` chains in `WHERE` can crash the app, so use `IN :values` for long lists of alternatives. See `§ Known Issues in SDK 5.1.0`.
+Write long lists of alternatives as `IN :values`, not as `OR` chains.
 
 Create indexes once at startup with `CREATE INDEX IF NOT EXISTS`; indexes persist and are local to each device. See `§ Creating Indexes` and `§ Index Usage Rules`.
 
@@ -146,7 +146,7 @@ Create indexes once at startup with `CREATE INDEX IF NOT EXISTS`; indexes persis
 
 - An observer re-runs its query and delivers the full result set on every relevant change. Keep observed queries filtered and bounded (`WHERE` + `ORDER BY` + `LIMIT`).
 - Prefer several narrow observers (one per screen region) over one observer of a whole collection.
-- Use `COUNT(*)` observers for badges. An aggregate observer is called on every write to its collection, also when its result stays the same (SDK 5.1.0 and 5.2.0, in testing), so skip the rebuild for an unchanged value and avoid expensive aggregates on collections that are written often.
+- Use `COUNT(*)` observers for badges. An aggregate observer is called on every write to its collection, also when its result stays the same (in testing), so skip the rebuild for an unchanged value and avoid expensive aggregates on collections that are written often.
 - Throttle UI updates for very busy collections, or use the SDK's backpressure API with a slow consumer when only the latest state matters (`registerObserverV2` (Experimental) in Flutter, `observe(...).conflate()` in Kotlin).
 - `execute` is asynchronous in every SDK; decode large results and do heavy work on the values off the UI thread. In Flutter, `execute` runs on a worker isolate on native platforms; leave `Store.experimentalSkipExecuteIsolateOffload` (Experimental) at its default unless you have measured a throughput problem (`§ Query execution and the UI thread`).
 

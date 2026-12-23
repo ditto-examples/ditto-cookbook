@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Strict mode and type declarations
 --
@@ -57,17 +57,17 @@ UPDATE settings SET obj.a = 11 WHERE _id = :id
 -- for almost every object and you will declare every MAP, COUNTER, and
 -- ATTACHMENT field in every statement. Trade-offs:
 -- - Undeclared MAP/COUNTER/ATTACHMENT fields are invisible to SELECT/WHERE.
--- - Note (SDK 5.1.0 and 5.2.0): with strict mode on, the query planner
+-- - Note: with strict mode on, the query planner
 --   does not use secondary indexes (EXPLAIN shows a collection scan); ID
 --   lookups and full-collection COUNT(*) are not affected.
 -- - Each peer interprets data with its own setting: use the same value on
 --   every peer.
 --
 -- System parameters are not persisted: pass {"DQL_STRICT_MODE": true} in the
--- system parameters of DittoConfig on every open (SDK 5.2+), so that strict
+-- system parameters of DittoConfig on every open, so that strict
 -- mode is in effect before any query, observer, or sync runs ("DittoConfig in
--- <SDK>" on your SDK's page). On SDK 5.1, run this after every open, before
--- you start sync and before queries and observers:
+-- <SDK>" on your SDK's page). In a test or a tool, you can also set it before
+-- the first query:
 ALTER SYSTEM SET DQL_STRICT_MODE = true
 
 -- With strict mode on, a nested update requires a MAP declaration.

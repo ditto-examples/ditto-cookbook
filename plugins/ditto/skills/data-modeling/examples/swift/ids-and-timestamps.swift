@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Swift, DittoSwift 5.2.0)
+// Ditto SDK: 5.3.1 (Swift, DittoSwift 5.3.1)
 //
 // UUIDs, display numbers, and fixed-precision UTC timestamps in Swift
 //
@@ -6,7 +6,7 @@
 // ../timestamps.sql. The same helpers for the other SDKs are in
 // examples/<sdk>/ids-and-timestamps.* and on each SDK page.
 //
-// Swift details (Note (SDK 5.1.0 and 5.2.0)):
+// Swift details (Note (SDK 5.3.1)):
 // - UUID().uuidString is uppercase, and a UUID passed as an argument is stored
 //   as that uppercase string; most other platforms produce lowercase UUIDs.
 // - A Date passed as an argument is stored as an object

@@ -1,4 +1,4 @@
-// Observer backpressure in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Observer backpressure in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Every Kotlin observer waits for your code: registerObserver and collect
 // deliver the next result only after the suspending handler has returned, and
@@ -14,7 +14,7 @@
 // | Only the latest state matters                 | observe(...).conflate()                     |
 // | Work finishes elsewhere (callback, animation) | suspend until it reports completion         |
 //
-// Guide: § Backpressure (SDK 5.1+), § Backpressure in Kotlin, § Choosing an observer API
+// Guide: § Backpressure, § Backpressure in Kotlin, § Choosing an observer API
 
 import com.ditto.kotlin.*
 import com.ditto.kotlin.serialization.*

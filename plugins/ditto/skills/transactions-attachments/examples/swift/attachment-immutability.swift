@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0): Attachments are immutable
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1): Attachments are immutable
 //
 // Guide: § Attachments Are Immutable, § Attachments in Swift
 //

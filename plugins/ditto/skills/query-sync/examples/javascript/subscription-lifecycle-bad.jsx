@@ -1,4 +1,4 @@
-// Subscription anti-patterns for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Subscription anti-patterns for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // Every example runs, but wastes bandwidth and storage, churns subscriptions
 // across the mesh, or never cleans up. The corrected versions are in

@@ -1,17 +1,17 @@
-// Transaction anti-patterns in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Transaction anti-patterns in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Every example compiles. Several of them deadlock: in the Kotlin SDK, a write
 // through ditto.store.execute inside a transaction, and a read-write
 // transaction inside another one, never return and raise no exception, and a
-// later ditto.close() does not return either (in testing with SDK 5.1.0 and
-// 5.2.0). The corrected versions are in transaction-good.kt.
+// later ditto.close() does not return either (in testing). The
+// corrected versions are in transaction-good.kt.
 //
 // 1. ❌ ditto.store.execute inside a transaction (writes deadlock; reads miss the transaction's writes)
 // 2. ❌ Nested read-write transaction (deadlocks)
 // 3. ❌ Network calls inside a transaction (blocks all writes)
 // 4. ❌ Keeping the DittoTransaction and using it later (throws IllegalStateException)
 // 5. ❌ Swallowing an error and committing a half-done change
-// 6. ❌ Many concurrent writes behind a transaction (thread starvation)
+// 6. ❌ One statement per document, launched concurrently
 // 7. ❌ Wrapping a single statement in a transaction (adds nothing)
 //
 // Guide: § Transaction Rules, § Concurrency and Duration, § Transactions in Kotlin
@@ -87,9 +87,9 @@ suspend fun closeOrderIgnoringErrors(ditto: Ditto, orderId: String, invoice: Map
 // ✅ Fix: rethrow, or return DittoTransaction.Result.Rollback.
 
 /**
- * ❌ BAD: One coroutine per document on Dispatchers.IO while a transaction is
- * open. Each waiting write holds an IO thread; with enough of them, the
- * transaction cannot resume, and neither it, the writes, nor close() return.
+ * ❌ BAD: One coroutine and one commit per document. It is much slower than one
+ * statement for all of them, the documents become visible one by one, and a
+ * failure leaves an unknown part of them stored.
  */
 fun importOrdersConcurrently(ditto: Ditto, scope: CoroutineScope, orders: List<Map<String, Any?>>) {
     for (order in orders) {

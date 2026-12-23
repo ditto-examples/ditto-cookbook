@@ -1,4 +1,4 @@
-// Transactions in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Transactions in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // ditto.store.transaction(hint, isReadOnly) { tx -> ... } runs the block and
 // returns what the block returns: DittoTransaction.Result.Commit(value) commits
@@ -118,17 +118,15 @@ suspend fun archiveOrder(ditto: Ditto, orderId: String): Boolean {
 }
 
 /**
- * ✅ GOOD: One statement writes many documents. Many concurrent execute calls
- * behind a long transaction each hold a thread while they wait, and can take
- * every thread of Dispatchers.IO.
+ * ✅ GOOD: One statement writes many documents in one commit: faster than one
+ * execute call per document, and all of them appear together. execute suspends
+ * without blocking the caller's thread, so it needs no other dispatcher.
  */
 suspend fun importOrders(ditto: Ditto, orders: List<Map<String, Any?>>) {
-    withContext(Dispatchers.IO) {
-        ditto.store.execute(
-            "INSERT INTO orders DOCUMENTS (:orders) ON ID CONFLICT DO UPDATE",
-            mapOf("orders" to orders),
-        )
-    }
+    ditto.store.execute(
+        "INSERT INTO orders DOCUMENTS (:orders) ON ID CONFLICT DO UPDATE",
+        mapOf("orders" to orders),
+    )
 }
 
 /**

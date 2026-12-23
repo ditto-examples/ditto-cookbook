@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0): Attachment fetch timeouts
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1): Attachment fetch timeouts
 //
 // Guide: § Fetching Attachments, § Availability, § Attachments in Swift
 //

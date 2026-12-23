@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, Node.js test runner)
+// Ditto SDK: 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, Node.js test runner)
 // Local store tests: merge-sensitive writes, deletion and soft delete, observer
 // lifecycle, subscription rules, and DQL validation with EXPLAIN. Run with:
 //   node --test local-store-tests.js

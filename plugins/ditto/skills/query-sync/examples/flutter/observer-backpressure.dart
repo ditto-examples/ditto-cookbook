@@ -1,8 +1,8 @@
-// Observer backpressure in Ditto SDK 5.2.0 (Flutter, ditto_live 5.2.0).
+// Observer backpressure in Ditto SDK 5.3.1 (Flutter, ditto_live 5.3.1).
 //
 // registerObserver (stable) has no backpressure: results are delivered as soon
 // as they are ready, even while an async listener is still busy. For slow or
-// asynchronous per-update work, SDK 5.1+ adds two (Experimental) APIs that
+// asynchronous per-update work, there are two (Experimental) APIs that
 // return a StoreObserverV2. While your code is busy, Ditto holds back further
 // updates and later delivers the latest state, so intermediate results are
 // merged instead of queued.
@@ -152,7 +152,7 @@ StreamSubscription<QueryResult> neverSignals(Ditto ditto) {
 
 /// ❌ BAD: registerObserverV2 with onChange only. As with registerObserver,
 /// results are also queued in the unconsumed changes stream and retained
-/// (Note (SDK 5.1.0 and 5.2.0)). Consume changes instead.
+/// (Note (SDK 5.3.1)). Consume changes instead.
 StoreObserverV2 v2WithCallbackOnly(Ditto ditto, void Function(int) onCount) {
   return ditto.store.registerObserverV2(
     'SELECT * FROM orders ORDER BY _id',

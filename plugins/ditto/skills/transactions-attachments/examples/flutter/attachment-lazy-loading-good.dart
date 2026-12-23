@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Lazy attachment loading
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Lazy attachment loading
 //
 // Guide: § Fetching Attachments
 //

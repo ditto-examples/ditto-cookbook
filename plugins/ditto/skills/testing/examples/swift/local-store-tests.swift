@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Swift, DittoSwift 5.2.0, Swift Testing)
+// Ditto SDK: 5.3.1 (Swift, DittoSwift 5.3.1, Swift Testing)
 //
 // Local store tests: merge-sensitive writes, deletion and soft delete, observer
 // lifecycle, subscription rules, and DQL validation with EXPLAIN. Each test uses

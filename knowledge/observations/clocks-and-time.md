@@ -15,7 +15,7 @@ How device clocks affect Ditto: which concurrent write wins when a clock is wron
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A hub and two writers, each in its own process, started again for each case. One writer's clock was shifted (see [How We Tested](how-we-tested.md#test-environment)). Both writers disconnected (we waited 1 second after presence showed the disconnection), the first writer wrote `v`, and after a set interval the second writer wrote the same field. Then both reconnected, and we waited until all devices held the same value. We also checked that the first write had not reached the hub before the second write |
 
 | Case | Winner |
@@ -36,12 +36,12 @@ How device clocks affect Ditto: which concurrent write wins when a clock is wron
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each with a clock 1 hour ahead and three with a clock 30 days ahead (the 1-hour case three more times); every run gave the same result |
+| Observed on | SDK 5.3.1, three runs each with a clock 1 hour and 7 days ahead; every run gave the same result |
 | Setup | A hub, a device F whose clock ran ahead, a receiving device R, and a bystander B, each in its own process; R and B had correct clocks. B disconnected, F wrote `d1.v`, and R received the change and wrote the field again. Then R disconnected and wrote `d1.w` and `d2.w` (`d2` is a document that F never wrote). 2 seconds later, B, which had not seen F's write, wrote the same fields, and both reconnected |
 
 - R could overwrite F's value: a device can always overwrite a change that it has received.
 - R's later offline writes won against B's writes made 2 seconds later, for `d1` and for `d2`. A device that has received a timestamp from F writes after that timestamp in every document.
-- A timestamp 30 days ahead was accepted and spread in the same way. Nothing rejected or limited it, and no log line at warning level or above mentioned the clock difference (checked by hand once on 5.2.0).
+- A timestamp 7 days ahead was accepted and spread in the same way. Nothing rejected or limited it.
 - As a result, while one device's clock runs N ahead, every device that syncs with it, directly or through a hub, writes with future timestamps until real time catches up or until that device's app restarts (see the next section). Concurrent edits by devices that have not synced with them lose meanwhile, and a device that comes back online joins them as soon as it receives a change.
 - A deletion written with a future timestamp leaves a tombstone that is reaped correspondingly later (see [Tombstones and Reaping](storage-and-deletion.md#a-device-with-an-old-copy-resurrects-a-document-after-its-tombstone-is-reaped)).
 
@@ -51,7 +51,7 @@ How device clocks affect Ditto: which concurrent write wins when a clock is wron
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result (three earlier runs each without the bystander gave the same result for overwriting the device's own writes) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A hub, a device F whose clock ran 1 hour ahead, and a bystander B with a correct clock. B disconnected, and F wrote two documents that reached the hub. (1) While F kept running, its clock was set right (DQL `clock()` then showed no difference), and F wrote the first document again; then F disconnected and wrote `d1.w`, and 2 seconds later B wrote the same field. (2) F closed, reopened with the correct clock without starting sync, wrote `d2.w` (a document F had not written with the fast clock), and wrote the second document again. 2 seconds later B wrote `d2.w`, and all devices reconnected |
 
 - F's writes replaced its own earlier writes in both cases and reached the hub within 10 seconds. Values that the hub wrote afterwards also reached F.
@@ -64,7 +64,7 @@ How device clocks affect Ditto: which concurrent write wins when a clock is wron
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, three runs each; every run gave the same result (three earlier runs each, without the final overwrite, gave the same winners) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A device F whose clock ran 1 hour ahead wrote `d1`, which reached the hub, and F closed. The hub was reopened as well, so that no process that had run with the future time remained. A new device N with a correct clock connected and received `d1`, then disconnected and wrote `d2.w`. 2 seconds later, a device B that had been disconnected all along wrote the same field, and both reconnected. Finally, N wrote `d1.v` again |
 
 - B's write, made 2 seconds later, won. N had received a document with timestamps 1 hour ahead, but its HLC did not move forward.
@@ -79,7 +79,7 @@ How device clocks affect Ditto: which concurrent write wins when a clock is wron
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0: three runs each for each of the three procedures below; all nine runs of each procedure gave the same subscription results |
+| Observed on | SDK 5.3.1, three runs, and one run of the procedure with reconnecting and subscribing again; every run gave the same result |
 | Setup | A sending and a receiving device, each in its own process with its own clock. The sender held five documents whose `createdAt` (epoch milliseconds, in real time) was 10 minutes ago, 50 minutes ago, 2 hours ago, 30 minutes ahead, and 90 minutes ahead. The receiver subscribed to `SELECT * FROM ev WHERE createdAt > clock() - 3600000` ("the last hour"). The observer checks ran on a separate device without sync |
 | Documentation | [Date and Time](../dql-functions.md#date-and-time) describes `clock()` as the current time on this device. Nothing describes when or on which device `clock()` in a subscription is evaluated |
 
@@ -101,7 +101,7 @@ Which documents arrived:
   - writing that document again on the sender delivered it. When two documents had entered the window and only one was written again, only that one arrived: the sender evaluates only the documents that are written, unlike an observer, which re-runs its query for the whole collection on a write
   - a subscription with different text (`clock() - 3600001`) delivered every document in the window, including those that had not arrived before: a new subscription makes the sender evaluate all documents with its current clock
   - a subscription with the same text and different arguments (`createdAt > clock() - :window`, with `:window` 1 ms longer) did the same. The earlier subscription stayed registered meanwhile
-- **Observers**: an observer with `clock() - 60000` ("the last minute") showed a document written 57 seconds earlier. On 5.1.0 and 5.2.0, after 6 seconds, when the document had left the window, the observer was not called, and its last result still contained the document, while `execute` at the same moment returned none. A write to another collection did not call it either; a write to the same collection, even of a document outside the condition, did, and the document disappeared from the result. On 5.0.3, the observer was also called while nothing was written and sync was off (in 2 of 3 runs) or on a write to another collection (1 run), and the document disappeared: 5.0.3 re-runs observers on more events.
+- **Observers**: an observer with `clock() - 60000` ("the last minute") showed a document written 57 seconds earlier. After 6 seconds, when the document had left the window, the observer was not called, and its last result still contained the document, while `execute` at the same moment returned none. A write to another collection did not call it either; a write to the same collection, even of a document outside the condition, did, and the document disappeared from the result.
 
 **Not tested:** periods longer than 30 seconds; cancelling a subscription and registering the same text and arguments again (by [Subscription Lifecycle](../../best-practices/sync-and-subscriptions.md#subscription-lifecycle), which says that re-registering after a cancel fetched only what had changed, it probably does not move the window); whether a write to one document makes the sender evaluate other documents that have entered the window; a new peer with a new persistence directory.
 

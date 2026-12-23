@@ -1,8 +1,8 @@
--- DQL write patterns for Ditto SDK 5.2.0 (every SDK).
+-- DQL write patterns for Ditto SDK 5.3.1 (every SDK).
 --
 -- Covers: INSERT with parameters, ON ID CONFLICT policies, field-level UPDATE,
 -- UNSET, object merge semantics (default DQL_STRICT_MODE = false),
--- RETURNING (SDK 5.1+), and DELETE / EVICT by ID.
+-- RETURNING, and DELETE / EVICT by ID.
 --
 -- Statements that fail outright are described in comments only:
 -- - SET _id = ... : "The document id `_id` cannot be modified".
@@ -14,7 +14,7 @@
 -- UTC helper ("IDs and Timestamps in <SDK>" on your SDK's page).
 --
 -- Guide: § INSERT and Conflict Handling, § ON ID CONFLICT, § UPDATE,
---   § Assigning an object merges it, § RETURNING (SDK 5.1+), § DELETE and EVICT
+--   § Assigning an object merges it, § RETURNING, § DELETE and EVICT
 
 -- ---------------------------------------------------------------------------
 -- INSERT and ON ID CONFLICT
@@ -100,7 +100,7 @@ SELECT * FROM orders WHERE _id = :id
 INSERT INTO orders DOCUMENTS (:order) ON ID CONFLICT DO UPDATE
 
 -- ---------------------------------------------------------------------------
--- RETURNING (SDK 5.1+)
+-- RETURNING
 -- ---------------------------------------------------------------------------
 
 -- ✅ GOOD: Update and read the new values in one statement (rows reflect the
@@ -136,8 +136,7 @@ SELECT _id, status FROM orders WHERE _id = :id
 -- Arguments: {"ids": ["order-1", "order-2"]}
 DELETE FROM orders WHERE _id IN :ids
 
--- ❌ BAD while any device runs SDK 5.1.0: there, DELETE (or EVICT) with
--- USE IDS and no WHERE predicate (no WHERE clause, or WHERE true) completes
--- without an error but removes nothing (SDK 5.2.0 removes the listed
--- documents). WHERE _id IN :ids works on every release.
-DELETE FROM orders USE IDS 'order-1'
+-- ✅ ALSO GOOD: USE IDS takes the IDs directly; above about 1,000 IDs it is
+-- faster, because WHERE _id IN checks each document against the list again.
+-- Arguments: {"ids": ["order-1", "order-2"]}
+DELETE FROM orders USE IDS LIST :ids

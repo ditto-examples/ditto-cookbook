@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Flutter package ditto_live), verified with ditto_live 5.2.0
+// Ditto SDK: 5.3.1 (Flutter package ditto_live), verified with ditto_live 5.3.1
 //
 // Local store tests: merge-sensitive writes, deletion and soft delete, observer lifecycle, subscription rules, and DQL validation with EXPLAIN. Run with: flutter test integration_test/local_store_test.dart -d macos
 //
@@ -17,13 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 
-/// The stores that the tests of this file opened. They close together after
-/// the last test: on SDK 5.2.0, opening a store after another store of the
-/// process was closed could stop (guide: § A local-store test helper in Flutter).
-final _testStores = <(Ditto, Directory)>[];
-
-/// Opens a Ditto instance for one test. Sync is never started, so no
-/// license token or network connection is needed.
+/// Opens a Ditto instance for one test and closes it when the test ends.
+/// Sync is never started, so no license token or network connection is needed.
 Future<Ditto> openTestDitto({
   Map<String, Object> systemParameters = const {},
   Future<void> Function(Ditto ditto)? configure,
@@ -34,35 +29,23 @@ Future<Ditto> openTestDitto({
       // Any UUID works for local tests; each test gets its own directory.
       databaseID: '00000000-0000-4000-8000-000000000001',
       persistenceDirectory: directory.path,
-      // The same parameters as the app's DittoConfig (SDK 5.2+).
+      // The same parameters as the app's DittoConfig.
       systemParameters: systemParameters,
     ),
   );
 
-  _testStores.add((ditto, directory)); // closed by closeTestDittos()
+  addTearDown(() async {
+    await ditto.close();
+    await directory.delete(recursive: true);
+  });
 
   // Create the app's indexes, as at app startup.
   await configure?.call(ditto);
   return ditto;
 }
 
-/// Closes every store that openTestDitto() opened and deletes its directory.
-/// Register it once per file: tearDownAll(closeTestDittos).
-Future<void> closeTestDittos() async {
-  for (final (ditto, directory) in _testStores) {
-    await ditto.close();
-    try {
-      await directory.delete(recursive: true);
-    } on FileSystemException {
-      // Best effort: the OS removes temporary directories eventually.
-    }
-  }
-  _testStores.clear();
-}
-
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  tearDownAll(closeTestDittos);
 
   late Ditto ditto;
   setUp(() async {
@@ -282,7 +265,7 @@ void main() {
     // In your suite, create indexes with the same startup code as the app
     // (for example, through the configure callback of openTestDitto).
     await ditto.store.execute(
-      'CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ' // ditto-scan: ignore[composite-index-mixed-direction] (SDK 5.2.0)
+      'CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt '
       'ON orders (status, createdAt DESC)',
     );
     final plan = await ditto.store.execute(

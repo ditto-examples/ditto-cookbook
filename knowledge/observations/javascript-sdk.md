@@ -1,45 +1,36 @@
 # JavaScript SDK Behavior
 
-What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its API or behavior is specific to it: configuration, authentication, how statements and values fail, how queries use the Node.js event loop, observers and their handles, transactions, closing, attachment fetches, and logging. Every entry ran on Node.js 24 on one Mac; browsers and React Native were not tested. How the tests were run, and what they did not cover, is described in [How We Tested](how-we-tested.md). The rules that follow from these observations are in [Ditto on JavaScript](../../best-practices/platforms/javascript.md).
+What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its API or behavior is specific to it: configuration, authentication, how statements and values fail, how queries use the Node.js event loop, observers and their handles, transactions, closing, attachment fetches, and logging. Every entry ran with SDK 5.3.1 on Node.js 24 or 26 on one Mac; browsers and React Native were not tested. How the tests were run, and what they did not cover, is described in [How We Tested](how-we-tested.md). The rules that follow from these observations are in [Ditto on JavaScript](../../best-practices/platforms/javascript.md).
 
 **In brief**
 
-- The named `new DittoConfig({ ... })` form needs SDK 5.2; on 5.1.0 it throws a `TypeError`. On macOS, enabling every peer-to-peer transport makes the transport configuration invalid, because Node.js does not support Wi-Fi Aware there ([In JavaScript, the named DittoConfig form throws on SDK 5.1.0](#in-javascript-the-named-dittoconfig-form-throws-on-sdk-510), [In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid](#in-javascript-on-macos-enabling-every-peer-to-peer-transport-makes-the-transport-configuration-invalid)).
+- On macOS, enabling every peer-to-peer transport makes the transport configuration invalid, because Node.js does not support Wi-Fi Aware there ([In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid](#in-javascript-on-macos-enabling-every-peer-to-peer-transport-makes-the-transport-configuration-invalid)).
 - The SDK catches what the expiration handler throws and only logs it, `logout()` does not wait for its cleanup function, and `close()` waits for an expiration handler that is still running ([In JavaScript, an error thrown by the expiration handler is only logged](#in-javascript-an-error-thrown-by-the-expiration-handler-is-only-logged), [In JavaScript, logout() does not wait for its cleanup function](#in-javascript-logout-does-not-wait-for-its-cleanup-function), [In JavaScript, close() waits for a running expiration handler](#in-javascript-close-waits-for-a-running-expiration-handler)).
+- An encrypted store opens only with its key, a plain store only without one, and `Ditto.deleteStore()` removes a store that is closed ([In JavaScript, an encrypted store opens only with its key](#in-javascript-an-encrypted-store-opens-only-with-its-key)).
+- `close()` on a query result, an item, an observer, a subscription, or a `Differ` frees it at once; values that were read before stay usable ([In JavaScript, close() on results and handles frees them, and later reads throw](#in-javascript-close-on-results-and-handles-frees-them-and-later-reads-throw)).
 - Invalid statements and arguments fail with a `DittoError` when the call is made: `execute` rejects and registrations throw. Function, `Symbol`, and `Set` values are stored as empty objects without an error ([In JavaScript, invalid statements and arguments fail with a DittoError when the call is made](#in-javascript-invalid-statements-and-arguments-fail-with-a-dittoerror-when-the-call-is-made), [In JavaScript, function, Symbol, and Set values are stored as empty objects](#in-javascript-function-symbol-and-set-values-are-stored-as-empty-objects)).
 - On Node.js, a query is evaluated off the event loop, but a large result and its values block it ([In JavaScript on Node.js, queries run off the event loop, but large results block it](#in-javascript-on-nodejs-queries-run-off-the-event-loop-but-large-results-block-it)).
 - On a device connected to another peer, a read of `system:data_sync_info` can stop responding, and then later reads of it, an observer of it, and `close()` hang as well ([In JavaScript, a read of system:data_sync_info can stop responding](#in-javascript-a-read-of-systemdata_sync_info-can-stop-responding)).
-- An `async` observer callback that rejects causes an unhandled rejection, which ends a Node.js process by default; `using` cancels observers and subscriptions; `isStopped` of the generic `Observer` is inverted ([In JavaScript, an async observer callback that rejects causes an unhandled rejection](#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection), [In JavaScript, using cancels observers and subscriptions at the end of the block](#in-javascript-using-cancels-observers-and-subscriptions-at-the-end-of-the-block), [In JavaScript, Observer.isStopped is true while the observer is active](#in-javascript-observerisstopped-is-true-while-the-observer-is-active)).
+- An `async` observer callback that rejects causes an unhandled rejection, which ends a Node.js process by default; `using` cancels observers and subscriptions ([In JavaScript, an async observer callback that rejects causes an unhandled rejection](#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection), [In JavaScript, using cancels observers and subscriptions at the end of the block](#in-javascript-using-cancels-observers-and-subscriptions-at-the-end-of-the-block)).
 - A read-write transaction started inside another one waits until the outer one ends; an error caught inside a transaction callback does not roll it back; calls after `close()` fail with a plain `Error` ([In JavaScript, a read-write transaction started inside another one waits until the outer one ends](#in-javascript-a-read-write-transaction-started-inside-another-one-waits-until-the-outer-one-ends), [In JavaScript, an error caught inside a transaction callback does not roll back the transaction](#in-javascript-an-error-caught-inside-a-transaction-callback-does-not-roll-back-the-transaction), [In JavaScript, calls after close() throw or reject with a plain Error](#in-javascript-calls-after-close-throw-or-reject-with-a-plain-error)).
 - The custom log callback stays installed after `close()` ([In JavaScript, the custom log callback stays installed after close()](#in-javascript-the-custom-log-callback-stays-installed-after-close)).
 - Values that are not plain JSON change when stored: a `Date` becomes `{}`, `undefined` becomes `null`, `NaN` and `Infinity` fail, and integers above 2^53 − 1 come back as `BigInt` ([JavaScript values that are not plain JSON change when stored](#javascript-values-that-are-not-plain-json-change-when-stored)).
 - Opening a directory that the process already has open fails after about 1 second ([In JavaScript, opening an open directory again fails](#in-javascript-opening-an-open-directory-again-fails)).
 - `registerObserver` does not await `async` callbacks, so they overlap and can finish out of order; synchronous exceptions in callbacks are discarded; garbage collection stops neither observers nor subscriptions ([In JavaScript, registerObserver does not await async callbacks](#in-javascript-registerobserver-does-not-await-async-callbacks), [In JavaScript, exceptions thrown synchronously in observer callbacks are discarded](#in-javascript-exceptions-thrown-synchronously-in-observer-callbacks-are-discarded), [In JavaScript, garbage-collected subscriptions and observers keep running](#in-javascript-garbage-collected-subscriptions-and-observers-keep-running)).
-- Query results return the same objects on every read, so changes to them stay in the object but never reach the store; `store.observers` lists other objects than the ones that the registration returned; the `Differ` reports every item whose position shifted as a move; a subscription registered without arguments has no `queryArguments` ([In JavaScript, query results return the same objects](#in-javascript-query-results-return-the-same-objects), [In JavaScript, store.observers exists since 5.0 and lists other objects](#in-javascript-storeobservers-exists-since-50-and-lists-other-objects), [The JavaScript Differ reports every shifted item as a move](#the-javascript-differ-reports-every-shifted-item-as-a-move), [In JavaScript, a subscription without arguments has no queryArguments](#in-javascript-a-subscription-without-arguments-has-no-queryarguments)).
+- Query results return the same objects on every read, so changes to them stay in the object but never reach the store; `store.observers` lists other objects than the ones that the registration returned; the `Differ` reports every item whose position shifted as a move; a subscription registered without arguments has no `queryArguments` ([In JavaScript, query results return the same objects](#in-javascript-query-results-return-the-same-objects), [In JavaScript, store.observers lists other objects than the registration returned](#in-javascript-storeobservers-lists-other-objects-than-the-registration-returned), [The JavaScript Differ reports every shifted item as a move](#the-javascript-differ-reports-every-shifted-item-as-a-move), [In JavaScript, a subscription without arguments has no queryArguments](#in-javascript-a-subscription-without-arguments-has-no-queryarguments)).
 - A write through `store.execute` inside a transaction never completes, a `tx.execute` that is not awaited is not applied, and a Node.js script that keeps neither sync nor a timer running ends with a panic while it awaits a transaction ([In JavaScript, store.execute writes inside a transaction deadlock](#in-javascript-storeexecute-writes-inside-a-transaction-deadlock), [A tx.execute that is not awaited is not applied](#a-txexecute-that-is-not-awaited-is-not-applied), [A Node.js script that keeps neither sync nor a timer running ends with a panic while awaiting a transaction](#a-nodejs-script-that-keeps-neither-sync-nor-a-timer-running-ends-with-a-panic-while-awaiting-a-transaction)).
 - `close()` waits for open transactions and completes pending writes, but does not wait until changes have been sent to other devices ([In JavaScript, close() waits for open transactions](#in-javascript-close-waits-for-open-transactions), [In JavaScript, close() completes pending writes](#in-javascript-close-completes-pending-writes)).
 - `fetchAttachment` with a token that the store did not receive in a document by sync fails at once: a `Deleted` event and `store/attachment-not-found`, also when the holder is connected, and `store/attachment-token-invalid` or an exception for a value that is not a token. With a synced token whose holder is offline, it waits without an event ([In JavaScript, fetchAttachment fails at once for a token that the store did not receive by sync](#in-javascript-fetchattachment-fails-at-once-for-a-token-that-the-store-did-not-receive-by-sync)).
+- On Node.js, `attachment.copyToPath()` rejects with `EEXIST` when the file exists ([In JavaScript, copyToPath() rejects when the file exists](#in-javascript-copytopath-rejects-when-the-file-exists)).
+
 
 ## JavaScript Configuration
-
-### In JavaScript, the named DittoConfig form throws on SDK 5.1.0
-
-| | |
-|---|---|
-| Observed on | SDK 5.1.0, four runs; SDK 5.2.0, five runs; every run gave the same result |
-| Setup | `new DittoConfig({ databaseID, connect: { mode: 'smallPeersOnly' } })` |
-| Documentation | The SDK 5.2.0 type definitions add the constructor `new DittoConfig(options)` next to the positional `new DittoConfig(id, connect, persistenceDirectory)`, and `systemParameters` only as an option of the named form |
-
-- On 5.2.0, the configuration was created, and a store opened with it.
-- On 5.1.0, the constructor threw `TypeError: Expected id to be a string, but got: object`.
-
-**Used in:** [DittoConfig in JavaScript](../../best-practices/platforms/javascript.md#dittoconfig-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
 ### In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each; every run gave the same result, on both releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device on Node.js on macOS: `ditto.updateTransportConfig((c) => c.setAllPeerToPeerEnabled(true))`, then `setAvailablePeerToPeerEnabled(true)` instead |
 | Documentation | The type definitions say that `setAllPeerToPeerEnabled()` enables every peer-to-peer transport "regardless of whether the current platform can actually drive those transport implementations", and `setAvailablePeerToPeerEnabled()` only those that the platform supports |
 
@@ -54,14 +45,40 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, one run each; again on SDK 5.1.0 (three runs) and 5.2.0 (four runs), with times |
-| Setup | In one process, we called `Ditto.open()` (and, in the later runs, `Ditto.openSync()`) a second time on a directory that was already open, and again after `close()` of the first instance had completed |
+| Observed on | SDK 5.3.1, three runs, and three more without times; every run gave the same result |
+| Setup | In one process, we called `Ditto.open()` (and `Ditto.openSync()`) a second time on a directory that was already open, and again after `close()` of the first instance had completed |
 
-- The second `Ditto.open()` failed with a `DittoError` with code `store/persistence-directory-locked` and the message `File already locked, working dir = ..., retried 5 times. Multiple Ditto instances cannot run at the same time within the same working directory.` In the later runs, it failed after 1.02 to 1.04 seconds, on both releases.
-- `Ditto.openSync()` on the open directory threw the same `DittoError` after 1.02 to 1.03 seconds, blocking the thread for that time.
-- After `close()` had completed, the directory opened, in 0.02 to 0.03 seconds.
+- The second `Ditto.open()` failed with a `DittoError` with code `store/persistence-directory-locked` and the message `File already locked, working dir = ..., retried 5 times. Multiple Ditto instances cannot run at the same time within the same working directory.` It failed after 1.01 to 1.02 seconds.
+- `Ditto.openSync()` on the open directory threw the same `DittoError`, blocking the thread until then.
+- After `close()` had completed, the directory opened, in 0.03 seconds.
 
 **Used in:** [One instance per persistence directory](../../best-practices/setup-and-lifecycle.md#one-instance-per-persistence-directory), [One shared instance in JavaScript](../../best-practices/platforms/javascript.md#one-shared-instance-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
+
+### In JavaScript, an encrypted store opens only with its key
+
+| | |
+|---|---|
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | One device without sync, with a store opened with `encryptionKey: DittoEncryptionKey.raw(bytes)` and one without. We opened each with the same key, another key, a destroyed key, and no key; read an attachment; looked for the text of a document in the files of each directory; and called `Ditto.deleteStore()` |
+| Documentation | The 5.3.0 release notes for JavaScript add encryption at rest for Node.js, Electron, and React Native: `DittoEncryptionKey`, `DittoConfig.encryptionKey`, and `Ditto.deleteStore()` |
+
+| Call | Result |
+|---|---|
+| A key that is not 32 bytes long | A `DittoError` with the code `encryption/key-invalid` (`An encryption key must contain exactly 32 bytes.`) |
+| Open an encrypted store without a key | `encryption/key-required` |
+| Open an encrypted store with another key | `encryption/key-invalid` (`wrong encryption key provided`) |
+| Open a plain store with a key | `encryption/key-unexpected` |
+| Open with a key after its `destroy()` | An error that is not a `DittoError` (`Bridging error: can't get pointer for an object that has been destroyed.`) |
+| `Ditto.deleteStore()` while the store is open | `store/persistence-directory-locked` |
+| `Ditto.deleteStore()` after `close()`, and a second time | Completed both times; the directory could then be opened without a key |
+
+- The same bytes in a new `DittoEncryptionKey` opened the store again, with its document. The open instance kept working after `key.destroy()`.
+- The text of the document was in no file of the encrypted store; in the plain store, `ditto_store/db.sql` contained it.
+- On the encrypted store, `attachment.data()` returned the bytes, and `attachment.copyToPath()` rejected with the code `unsupported`.
+
+**Not tested:** Electron and React Native; browsers, where encryption is not available; the encryption of the on-disk logs.
+
+**Used in:** [DittoConfig in JavaScript](../../best-practices/platforms/javascript.md#dittoconfig-in-javascript).
 
 ## JavaScript Authentication
 
@@ -69,12 +86,12 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, ten runs; SDK 5.1.0, three runs; every run gave the same result |
-| Setup | One device with a server connection to `http://127.0.0.1:9`, where nothing listens. An `async` expiration handler that threw (in seven of the 5.2.0 runs, after calling `login()`), with a custom log callback and an `unhandledRejection` listener; then `sync.start()` |
-| Documentation | The SDK 5.2.0 source wraps the handler in `try`/`catch` and logs `The authentication handler set via ditto.auth.setExpirationHandler() failed: <message>` at the Error level |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result. The result of `login()`: one run |
+| Setup | One device with a server connection to `http://127.0.0.1:9`, where nothing listens. An `async` expiration handler that threw, with a custom log callback and an `unhandledRejection` listener; then `sync.start()` |
+| Documentation | The SDK source wraps the handler in `try`/`catch` and logs `The authentication handler set via ditto.auth.setExpirationHandler() failed: <message>` at the Error level |
 
 - `setExpirationHandler()` did not call the handler. After `sync.start()`, it was called once, with `0` seconds remaining.
-- `login()` with the unreachable server resolved to `{ clientInfo: null, error }`, where `error` is a `DittoError` with code `authentication/failed-to-authenticate` and the message `Ditto failed to authenticate.`; it did not throw.
+- `login()` with the unreachable server resolved to `{ clientInfo: null, error }`; it did not throw. `error` was a `DittoAuthenticationLoginError` (for which `isAuthenticationLoginError(error)` returned `true`) with the code `authentication/failed-to-authenticate`, the message `Could not connect to authentication server`, and the `failureCode` `retryable_or_unknown`.
 - The error that the handler threw produced the Error-level log line `The authentication handler set via ditto.auth.setExpirationHandler() failed: thrown by the handler`, and no unhandled rejection. Nothing else reported it.
 - Without an expiration handler, `sync.start()` threw a `DittoError` with code `authentication/expiration-handler-missing`.
 
@@ -86,14 +103,12 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, ten runs; SDK 5.1.0, three runs; every run gave the same result. The rejecting cleanup: three runs each |
-| Setup | One device with a server connection. `await ditto.auth.logout(cleanup)` with an `async` cleanup function that waited 300 ms; then the same with a cleanup function that rejected, while the process counted unhandled rejections. On a small-peers-only device: `logout()` with a synchronous cleanup |
-| Documentation | The SDK 5.2.0 source calls `cleanupFn?.(ditto)` after stopping sync, without awaiting it; the type definitions declare the cleanup as `(ditto: Ditto) => void` |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | One device with a server connection. `await ditto.auth.logout(cleanup)` with an `async` cleanup function that waited 300 ms; then the same with a cleanup function that rejected, while the process counted unhandled rejections. |
+| Documentation | The SDK source calls `cleanupFn?.(ditto)` after stopping sync, without awaiting it; the type definitions declare the cleanup as `(ditto: Ditto) => void` |
 
 - The recorded order was "cleanup started", "logout resolved", "cleanup finished": `logout()` resolved while the cleanup was still running.
 - The cleanup that rejected caused one unhandled rejection.
-- After `logout()`, sync was stopped, and an `EVICT` statement still ran (5.2.0, seven runs).
-- On a small-peers-only device, `logout()` resolved and called the cleanup function (5.2.0, seven runs).
 
 **Used in:** [Authentication in JavaScript](../../best-practices/platforms/javascript.md#authentication-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
@@ -101,11 +116,11 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device with a server connection to an address where nothing listens. An expiration handler that waited for a promise that the test resolved later. After the handler had started, `sync.stop()` and `close()`; 2 seconds later, the test resolved the promise |
-| Documentation | The SDK 5.2.0 source runs the handler inside `deferCloseAsync`, the mechanism that makes `close()` wait for pending operations |
+| Documentation | The SDK source runs the handler inside `deferCloseAsync`, the mechanism that makes `close()` wait for pending operations |
 
-- `close()` had not completed after 2 seconds while the handler was waiting. It completed 0.03 to 0.06 seconds after the handler finished.
+- `close()` had not completed after 2 seconds while the handler was waiting. It completed 0.04 seconds after the handler finished.
 
 **Not tested:** a handler that never finishes, which presumably keeps `close()` from completing.
 
@@ -117,8 +132,8 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, three runs; SDK 5.1.0, two runs; every run gave the same result, on both releases |
-| Setup | One device without sync, with one document `{_id: 'a', n: 1}`. Each of ten statements was passed to `store.execute`, `store.registerObserver`, and `sync.registerSubscription`: a syntax error (`SELEC * FROM t`), an unknown function, `n + 'a'`, a placeholder without an argument, an argument that the statement does not use, `NaN`, a function, and a `Symbol` as the argument, an `UPDATE`, and an empty string. Observers and subscriptions that were accepted were checked again 1 second later. Separately, an oversized `UPDATE` (5,300,000 characters, 5.2.0) |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | One device without sync, with one document `{_id: 'a', n: 1}`. Each of ten statements was passed to `store.execute`, `store.registerObserver`, and `sync.registerSubscription`: a syntax error (`SELEC * FROM t`), an unknown function, `n + 'a'`, a placeholder without an argument, an argument that the statement does not use, `NaN`, a function, and a `Symbol` as the argument, an `UPDATE`, and an empty string. Observers and subscriptions that were accepted were checked again 1 second later. Separately, an oversized `UPDATE` (5,300,000 characters; SDK 5.2.0, one run) |
 | Documentation | The type definitions list `query/invalid` for invalid DQL, `query/arguments-invalid` for invalid arguments, and `query/unsupported` for a non-`SELECT` query in an observer or a subscription |
 
 | Statement | `store.execute` | `registerObserver` | `registerSubscription` |
@@ -138,7 +153,7 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 - A syntax error message has the form ``Invalid query: `DQL parser error: Unexpected token SELEC at line 1 column 1 near "SELEC * FROM t"; expected a DQL statement`. For more information on Ditto's query language see: https://ditto.com/link/dql-guide``.
 - The oversized `UPDATE` rejected with a `DittoError` with code `query/evaluation` whose message contains `size is 5300177 bytes and exceeds limit of 5242880 bytes`; the stored document kept its previous value.
 
-**Not tested:** `registerObserverWithSignalNext` with these statements (in the SDK 5.2.0 source, `registerObserver` calls `registerObserverWithSignalNext`, so the registration checks are the same); evaluation errors in `WHERE` that are not type mismatches.
+**Not tested:** `registerObserverWithSignalNext` with these statements (in the SDK source, `registerObserver` calls `registerObserverWithSignalNext`, so the registration checks are the same); evaluation errors in `WHERE` that are not type mismatches.
 
 **Used in:** [Executing DQL in JavaScript](../../best-practices/platforms/javascript.md#executing-dql-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
@@ -146,7 +161,7 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | `Set`: SDK 5.2.0, four runs, and 5.1.0, three runs. Function and `Symbol` arguments: 5.2.0, three runs, and 5.1.0, two runs. A function as a field value: two runs each. Every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device without sync. Each value was written as the field `v` of its own document through an argument and read back with `SELECT v, type(v) ...`; a function and a `Symbol` were also passed as the argument of `SELECT type(:n) AS t FROM system:dual` and of `WHERE n = :n` |
 | Documentation | The type definitions accept strings, numbers, booleans, `Uint8Array`, `null`, attachments, `bigint`, arrays, and plain objects as argument values |
 
@@ -160,14 +175,14 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each |
+| Observed on | SDK 5.3.1, three runs |
 | Setup | One device without sync, with 40,000 documents of about 400 bytes. A timer that fired every 2 ms recorded the longest pause between its calls, including the pause up to the end of each phase, during (1) an aggregate (`GROUP BY` with `LIKE`) over all documents, (2) `SELECT *` of all documents without reading any value, and (3) reading `item.value` of all 40,000 rows of that result |
 
 | Phase | Time | Longest timer pause |
 |---|---|---|
-| Aggregate over 40,000 documents | 66 to 73 ms (5.2.0), 76 to 192 ms (5.1.0) | 2 to 3 ms (5.2.0), 3 to 9 ms (5.1.0) |
-| `SELECT *` of 40,000 documents | 140 to 159 ms (5.2.0), 186 to 285 ms (5.1.0) | 65 to 82 ms (5.2.0), 95 to 139 ms (5.1.0) |
-| Reading the 40,000 values | 216 to 272 ms (5.2.0), 251 to 445 ms (5.1.0) | The whole time |
+| Aggregate over 40,000 documents | 69 to 73 ms | 2 to 4 ms |
+| `SELECT *` of 40,000 documents | 154 to 158 ms | 75 to 77 ms |
+| Reading the 40,000 values | 213 to 226 ms | The whole time |
 
 - While the aggregate was evaluated, the event loop kept running. A large result paused the event loop for about half of the `execute` call, before any value was read, and reading the values ran on the JavaScript thread without a pause.
 
@@ -179,26 +194,25 @@ What we observed when we ran the JavaScript SDK (`@dittolive/ditto`) where its A
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, 10 runs with the other peer in another process and 76 runs with both peers in one process; SDK 5.1.0, 16 runs with both peers in one process |
-| Setup | Two devices, each subscribed to `orders` and connected over TCP on `127.0.0.1`, in one Node.js process or with the other peer in a separate process. After they saw each other in presence, one device inserted a document (in eight runs on each release, it did not), and then read `SELECT * FROM system:data_sync_info` up to 20 times, 50 ms apart (also 200 ms and 1,000 ms apart), or registered only an observer of it for 20 seconds. A read that had not completed after 3 seconds counted as stuck |
+| Observed on | SDK 5.3.1, three runs of each variant on Node.js 26, and three runs of two of them on Node.js 24 |
+| Setup | Two devices, each subscribed to `orders` and connected over TCP on `127.0.0.1`, in one Node.js process or with the other peer in a separate process. After they saw each other in presence, one device inserted a document (in one variant, it did not), and then read `SELECT * FROM system:data_sync_info` up to 20 times, 50 ms apart (also 200 ms and 1,000 ms apart), or registered only an observer of it for 20 seconds. A read that had not completed after 3 seconds counted as stuck |
 
-The runs in which a read or the observer got stuck:
+The runs in which a read got stuck:
 
-| Variant | 5.2.0 | 5.1.0 |
-|---|---|---|
-| Other peer in another process, reads 50 ms apart after an insert | 4 of 10 | not run |
-| One process, reads 50 ms apart after an insert | 5 of 8 | 0 of 8 |
-| One process, reads 50 ms apart without an insert | 4 of 8 | 1 of 8 |
-| One process, reads 200 ms apart | 4 of 8 | not run |
-| One process, reads 1,000 ms apart | 2 of 8 | not run |
-| One process, an observer only | 2 of 8 | not run |
-| One process, with a connection request handler, a presence observer, a transport-conditions observer, peer metadata, all of these, or none (six runs each) | 12 of 36 | not run |
+| Variant | Runs with a stuck read |
+|---|---|
+| Other peer in another process, reads 50 ms apart after an insert | 1 of 3 |
+| One process, reads 50 ms apart after an insert | 2 of 3 |
+| One process, reads 50 ms apart without an insert | 2 of 3 |
+| One process, reads 200 ms apart | 1 of 3 |
+| One process, reads 1,000 ms apart | 0 of 3 |
+| One process, an observer only, and one read after 20 seconds | 0 of 3 |
+| One process, with a connection request handler, a presence observer, a transport-conditions observer, peer metadata, all of these (two scripts), or none (three runs each) | 6 of 21 |
 
-- A stuck read was always the second read after the devices had connected; the first one completed. With an observer only, the observer was called once and then not again, and a read afterwards hung.
-- Once a read was stuck, it had not completed 20 seconds later, every later read of `system:data_sync_info` on that device hung, an observer of it that had been registered before was not called again, and `close()` of that device did not complete within 5 seconds. Reads of other collections on the same device, and reads of `system:data_sync_info` on the other device, completed.
-- None of the added factors (the connection request handler, observers, peer metadata) changed the outcome.
-
-- With the other peer in another process, reads also got stuck with the Swift SDK on 5.2.0 and 5.1.0, and with the Kotlin SDK only on 5.1.0 ([In Swift, a read of system:data_sync_info can stop responding](swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding), [On Kotlin SDK 5.1.0, a read of system:data_sync_info could stop responding](kotlin-sdk.md#on-kotlin-sdk-510-a-read-of-systemdata_sync_info-could-stop-responding)).
+- Altogether, a read got stuck in 12 of the 36 runs that read repeatedly. On Node.js 24, a read got stuck in 1 of 3 runs with an insert and in 1 of 3 without one, so it does not depend on the Node.js version. An observer without reads kept working in all three runs.
+- Once a read was stuck, it had not completed 20 seconds later, every later read of `system:data_sync_info` on that device hung, an observer of it was not called again, and `close()` of that device did not complete within 5 seconds. Reads of other collections on the same device, and reads of `system:data_sync_info` on the other device, completed.
+- The connection request handler, the observers, and peer metadata were not needed for it: reads also got stuck without them.
+- With the other peer in another process, reads also got stuck with the Swift SDK, but not with the Kotlin SDK ([In Swift, a read of system:data_sync_info can stop responding](swift-sdk.md#in-swift-a-read-of-systemdata_sync_info-can-stop-responding), [In Kotlin, reads of system:data_sync_info kept responding](kotlin-sdk.md#in-kotlin-reads-of-systemdata_sync_info-kept-responding)).
 
 **Not tested:** devices on separate machines or over other transports; a device connected to Ditto Server; whether the device recovers after a longer time.
 
@@ -208,7 +222,7 @@ The runs in which a read or the observer got stuck:
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; again on 5.1.0 (three runs) and 5.2.0 (four runs) with `type()`; every run gave the same result, and the results were the same on all releases |
+| Observed on | SDK 5.3.1, three runs, and three runs that also read the stored type with `type()`; every run gave the same result |
 | Setup | One device without sync. JavaScript values of each kind written as field values through arguments, then read back; large integers also written as DQL literals; the result of `SHOW ALL` |
 
 | JavaScript value | Stored and read back as |
@@ -225,7 +239,7 @@ The runs in which a read or the observer got stuck:
 
 - A row that contains a `BigInt` makes `JSON.stringify` fail with `Do not know how to serialize a BigInt`. The result of `SHOW ALL` contains two `BigInt` values.
 
-Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the stored type with `type()`, gave the same results for the values above and added these:
+The runs that read the stored type with `type()` gave the same results for the values above and added these:
 
 | JavaScript value | `type()` | Read back as |
 |---|---|---|
@@ -247,7 +261,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each, and three runs each of the case without a listener; every run gave the same result, on both releases |
+| Observed on | SDK 5.3.1, three runs, and three runs of the case without a listener; every run gave the same result |
 | Setup | One device without sync. Observers whose callback failed on every call, in four variants: a synchronous `throw` and an `async` callback that rejected (after `await` of 1 ms), each with `registerObserver` and with `registerObserverWithSignalNext` (calling `signalNext()` before failing). Three documents were inserted 200 ms apart after registration while the process counted `uncaughtException` and `unhandledRejection` events. A second case registered the rejecting `async` callback with no `unhandledRejection` listener |
 | Documentation | The type definitions declare the handler as returning `void` |
 
@@ -259,7 +273,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 | `async` rejection, `registerObserverWithSignalNext` | 4 | `false` | 0 | 4 |
 
 - The SDK discards an exception that a callback throws synchronously, but it does not handle the promise that an `async` callback returns: every rejection became an unhandled rejection.
-- The SDK's code matches: in the JavaScript SDK 5.2.0, `registerObserver` wraps the callback in a handler for `registerObserverWithSignalNext` that calls it without awaiting the promise it returns and calls `signalNext()` in a `finally` block. This is also why `registerObserver` does not wait for async work.
+- The SDK's code matches: `registerObserver` wraps the callback in a handler for `registerObserverWithSignalNext` that calls it without awaiting the promise it returns and calls `signalNext()` in a `finally` block. This is also why `registerObserver` does not wait for async work.
 - Without an `unhandledRejection` listener, Node.js ended the process at the first callback, the one with the initial result, about 0.3 seconds after the case started, with exit code 1 and `Error: async rejection` (Node.js's default for unhandled rejections).
 
 **Not tested:** browsers and React Native, where an unhandled rejection is reported but does not end the app.
@@ -270,9 +284,9 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, five runs; SDK 5.1.0, three runs; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | Node.js 24. A store observer and a subscription declared with `using` inside a block; after the block, their `isCancelled`, `ditto.store.observers`, and `ditto.sync.subscriptions` |
-| Documentation | Since SDK 5.1.0, the type definitions give `StoreObserver`, `SyncSubscription`, and `Observer` a `[Symbol.dispose]()` method, "instead of waiting for `FinalizationRegistry`"; the 5.0.3 type definitions have none |
+| Documentation | The type definitions give `StoreObserver`, `SyncSubscription`, and `Observer` a `[Symbol.dispose]()` method, "instead of waiting for `FinalizationRegistry`" |
 
 - Inside the block, the observer was active and `ditto.store.observers` had one entry. After the block, `isCancelled` was `true` for the observer and the subscription, and both lists were empty.
 
@@ -280,32 +294,16 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 **Used in:** [Observer lifecycle in JavaScript](../../best-practices/platforms/javascript.md#observer-lifecycle-in-javascript).
 
-### In JavaScript, Observer.isStopped is true while the observer is active
-
-| | |
-|---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each; the callbacks after `stop()`: three more runs on each release (2026-11-07). Every run gave the same result |
-| Setup | One device without sync. The observers that `presence.observe()`, `observeTransportConditions()`, and `auth.observeStatus()` return: `isStopped` before and after `stop()`, and of another presence observer after `close()`. Then two presence observers on one device, one of them stopped, while a second device connected over TCP on `127.0.0.1` and later stopped sync; we counted each observer's callbacks |
-| Documentation | The type definitions say that `isStopped` "returns `true` if the observer has been explicitly stopped via the `stop()` method". The SDK 5.0.3, 5.1.0, and 5.2.0 sources return `token !== undefined && observerManager.hasObserver(token)`, which is true while the observer is registered |
-
-- Before `stop()`, `isStopped` was `true` for all three observers; after `stop()`, it was `false`.
-- A presence observer that had not been stopped still returned `true` after `close()`.
-- `stop()` itself worked: after it, the stopped presence observer was not called again, while the other one was called once when the second device connected and three times by the time it had left.
-
-**Not tested:** whether `stop()` stops the callbacks of the transport-conditions and auth-status observers.
-
-**Used in:** [Closing Ditto in JavaScript](../../best-practices/platforms/javascript.md#closing-ditto-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
-
 ### In JavaScript, registerObserver does not await async callbacks
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result, and the results were the same on all three releases |
+| Observed on | SDK 5.3.1, three runs of each case; every run gave the same result |
 | Setup | Five documents were inserted 60 ms apart. The observer's callback took 600 ms on its second call and 10 ms on the others, and when it finished, it wrote the number of documents in its result to the app's state |
 
 - With an async function passed to `registerObserver`, the callback was called 6 times, and two calls ran at the same time. The slow second call (1 document) finished last, so the final state was 1 document, while the store held 5. If no newer result arrives after that, the screen keeps showing the old state.
 - With `registerObserverWithSignalNext`, calling `signalNext()` after the work, the callback was called only 3 times (the intermediate results were skipped), one call at a time, and the final state was 5 documents.
-- With ten documents inserted 50 ms apart and a callback that always took 500 ms (SDK 5.1.0 and 5.2.0, three runs each), the `async` callback was called 11 times, with up to 9 or 10 calls running at the same time; `registerObserverWithSignalNext` was called 3 times, one at a time, and its last call had all 10 documents in every run.
+- With ten documents inserted 50 ms apart and a callback that always took 500 ms, the `async` callback was called 11 times, with up to 10 calls running at the same time; `registerObserverWithSignalNext` was called 3 times, one at a time, and its last call had all 10 documents in every run.
 
 **Used in:** [Keep observer callbacks fast](../../best-practices/observers.md#keep-observer-callbacks-fast), [Backpressure in JavaScript](../../best-practices/platforms/javascript.md#backpressure-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
@@ -313,11 +311,11 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, one run each; the results were the same on all three releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | An observer whose callback threw on every call, while the process listened for `uncaughtException` and `unhandledRejection`. We also passed an `UPDATE` statement to `registerObserver`, timed the first callback, and closed Ditto with an observer active |
 
 - A synchronous callback that threw on every call kept being called (4 times out of 4), and `isCancelled` stayed `false`. Nothing reached `uncaughtException` or `unhandledRejection`: the exceptions are silently discarded.
-- An `async` callback that rejects is different: each rejection is an unhandled rejection, which ends a Node.js process by default (SDK 5.1.0 and 5.2.0; see [In JavaScript, an async observer callback that rejects causes an unhandled rejection](#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
+- An `async` callback that rejects is different: each rejection is an unhandled rejection, which ends a Node.js process by default (see [In JavaScript, an async observer callback that rejects causes an unhandled rejection](#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
 - `registerObserver` with an `UPDATE` statement throws at once: `Unsupported feature: non-SELECT statement in store observer`.
 - The first callback arrives asynchronously, about 1 ms after the registration; it is not called inside the registration call.
 - After `ditto.close()`, the observer's `isCancelled` is `true`, and the callbacks stop.
@@ -328,7 +326,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result, and the results were the same on all three releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | We read `items`, `items[0]`, and `item.value` of one `QueryResult` several times, changed `item.value`, and read results after `ditto.close()` |
 
 - `result.items` returns the same array every time, `result.items[0]` the same object, and `item.value` the same object: a value is kept once it has been created.
@@ -337,15 +335,31 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 **Used in:** [Query results in JavaScript](../../best-practices/platforms/javascript.md#query-results-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
-### In JavaScript, store.observers exists since 5.0 and lists other objects
+### In JavaScript, close() on results and handles frees them, and later reads throw
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result, and the results were the same on all three releases |
-| Setup | We registered two observers with `registerObserver` and one with `registerObserverWithSignalNext`, cancelled one, and closed Ditto, and read `ditto.store.observers` after each step |
-| Documentation | The JavaScript SDK's type definitions list `store.observers`, next to `store.attachmentFetchers`, on 5.0.3 as well |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | One device without sync. We called `close()` on an item, a query result, a store observer, a subscription, and a `Differ`, and used each of them, and values read from them before, afterwards. One observer closed every result inside its handler. For the memory, an observer of 2,000 documents of about 500 bytes received about 200 results while the documents were updated 400 times, first without and then with `close()` on each result, in one process |
+| Documentation | The 5.3.0 release notes for JavaScript add `close()`, which returns a promise, to `QueryResult`, `QueryResultItem`, `Differ`, `Attachment`, `StoreObserver`, and `SyncSubscription` |
 
-- `store.observers` also works on 5.0.3.
+- Reading an item that was closed, or an item of a closed result, threw `Bridging error: can't get pointer for an object that has been closed.` Other items of the result, and values that had been read into variables, stayed usable.
+- An observer whose handler read the values it needed and then closed the result received every later result.
+- `close()` on an observer or a subscription cancelled it: `isCancelled` was `true`, it was gone from `store.observers` or `sync.subscriptions`, and the handler was not called again.
+- A `Differ` kept working after an earlier result was closed, and threw after its own `close()`.
+- Closing every result in the handler reduced the growth of the process's memory but did not prevent it: 438 to 549 MB without `close()`, and 115 to 204 MB with it. The case with `close()` ran second in the same process, so part of the difference may come from memory that was already allocated.
+
+**Not tested:** `await using`; an attachment.
+
+**Used in:** [Closing Ditto in JavaScript](../../best-practices/platforms/javascript.md#closing-ditto-in-javascript).
+
+### In JavaScript, store.observers lists other objects than the registration returned
+
+| | |
+|---|---|
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | We registered two observers with `registerObserver` and one with `registerObserverWithSignalNext`, cancelled one, and closed Ditto, and read `ditto.store.observers` after each step |
+
 - With two observers from `registerObserver`, it returned 2; with one from `registerObserverWithSignalNext` added, 3. However, `observers.includes(withSignal)` was `false`: the list holds other objects than the ones that the registration returned.
 - After `cancel()` on one observer, the list had one fewer. `close()` set `isCancelled` to `true` on the remaining observers, and reading `store.observers` after `close()` threw `Can't perform operation using a Ditto instance that has been closed.`
 
@@ -355,13 +369,13 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, one run each, with the JavaScript `Differ` |
+| Observed on | SDK 5.3.1, three runs, with the JavaScript `Differ`; every run gave the same result. A value that changed back: one run |
 | Setup | An observer of three items whose results we passed to one `Differ`. We moved one item to the top of the list, changed a value and changed it back, and looked at the first `diff()` |
 
 - Moving the third item to the top reported three moves (`2→0`, `0→1`, `1→2`) and one update for the moved item: every item whose position shifted is a move, not just the one that was moved.
 - A value that changed and changed back between two results was not reported as an update.
 - The first `diff()` reported every item as an insertion.
-- On 5.2.0, rows of a query that did not project `_id` have no `_id`, so `Differ` cannot tell the items apart (see [On SDK 5.2.0, observer rows include _id only when it is projected, except with Flutter's registerObserver](observer-behavior.md#on-sdk-520-observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)).
+- Rows of a query that did not project `_id` have no `_id`, so `Differ` cannot tell the items apart (see [Observer rows include _id only when it is projected, except with Flutter's registerObserver](observer-behavior.md#observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)).
 
 **Used in:** [Diffing Results](../../best-practices/observers.md#diffing-results), [Diffing results in JavaScript](../../best-practices/platforms/javascript.md#diffing-results-in-javascript).
 
@@ -369,11 +383,11 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | A device registered a subscription and a store observer without keeping a reference to either. After their JavaScript objects had been garbage-collected (checked with a `WeakRef` to each), we checked whether new documents still arrived and whether the observer was still called, then cancelled both through `ditto.sync.subscriptions` and `ditto.store.observers` |
 
 - The JavaScript objects of the subscription and the observer were garbage-collected (each `WeakRef` was empty). Ditto kept both running: `ditto.sync.subscriptions` and `ditto.store.observers` each returned one entry, new documents arrived, and the observer was called.
-- `cancel()` on the objects from these lists stopped both: the lists were empty, no new documents arrived, and the observer was not called. The lists return other objects than the ones that the registration returned (see [In JavaScript, store.observers exists since 5.0 and lists other objects](#in-javascript-storeobservers-exists-since-50-and-lists-other-objects)), but they can be used to cancel.
+- `cancel()` on the objects from these lists stopped both: the lists were empty, no new documents arrived, and the observer was not called. The lists return other objects than the ones that the registration returned (see [In JavaScript, store.observers lists other objects than the registration returned](#in-javascript-storeobservers-lists-other-objects-than-the-registration-returned)), but they can be used to cancel.
 - Garbage collection stops neither subscriptions nor observers. Once the reference is gone, the only ways to stop them are these lists and `close()`.
 
 **Not tested:** Dart.
@@ -384,13 +398,13 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, two runs each, and 5.0.3, one run |
+| Observed on | SDK 5.3.1, two runs; both gave the same result |
 | Setup | One device without sync. Two subscriptions, `SELECT * FROM orders` without arguments and `SELECT * FROM orders WHERE status = :status` with `{status: 'open'}`; then `queryString` and `queryArguments` of each element of `ditto.sync.subscriptions` |
 
-- On every release, the subscription without arguments had no `queryArguments` (`null` or `undefined`), and reading it did not end the process. The other subscription returned `{status: 'open'}`.
-- The order of `ditto.sync.subscriptions` differed between releases, the same in every run: on 5.0.3 and 5.1.0, the subscription registered second came first, and on 5.2.0, the one registered first. The order is not documented.
+- The subscription without arguments had no `queryArguments` (`null`), and reading it did not end the process. The other subscription returned `{status: 'open'}`.
+- `ditto.sync.subscriptions` listed the subscription registered first at the front. The order is not documented, and it has differed between releases.
 
-**Not tested:** `queryArgumentsJsonString`; the Flutter SDK, for which [Sync stop, close, and inspection](../../best-practices/sync-and-subscriptions.md#sync-stop-close-and-inspection) describes a crash on 5.1.0.
+**Not tested:** `queryArgumentsJsonString`; the Flutter SDK, for which [Sync stop, close, and inspection](../../best-practices/sync-and-subscriptions.md#sync-stop-close-and-inspection) describes a crash.
 
 **Used in:** [Subscriptions in JavaScript](../../best-practices/platforms/javascript.md#subscriptions-in-javascript).
 
@@ -400,7 +414,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each; every run gave the same result, on both releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device without sync, a new store per scenario. Inside a transaction (the outer one), the callback started a second transaction (the inner one) with `ditto.store.transaction` and waited up to 5 seconds for it; then the outer callback returned and committed. Four combinations of read-write and read-only. In the read-write outer transaction, the callback inserted a document before starting the inner one, and the inner one read that document. A fifth scenario started an inner read-write transaction without awaiting it, and the outer callback returned 300 ms later |
 | Documentation | The description of `Store.transaction()` in the type definitions warns: "Calling `ditto.store.execute()` or creating a nested transaction within a transaction may lead to a deadlock." It also says that only one read-write transaction runs at a time and that others wait until it ends |
 
@@ -422,7 +436,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, three runs; SDK 5.1.0, two runs; every run gave the same result, on both releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device without sync. A read-write transaction whose callback ran an invalid statement through `tx.execute` inside `try`/`catch` and then inserted a document; a second transaction that inserted a document and then ran the invalid statement without catching it; a read-only transaction that ran an `INSERT` |
 | Documentation | The type definitions say: "If errors occur in an `execute()` call within a transaction block and the error is caught and handled within the block, the transaction will continue to run and not be rolled back. When an error is thrown at any point inside the transaction block or while committing the transaction, the transaction is implicitly rolled back, and the error is propagated to the caller." |
 
@@ -436,7 +450,7 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0, three runs; SDK 5.1.0, two runs; every run gave the same result, on both releases |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | One device without sync. Before `ditto.close()`, we inserted a document, registered a store observer, a subscription, and a presence observer, read one query result (and kept another unread), created an attachment from bytes, and passed the result's items to a `Differ`. After `close()` had completed, we called each API once and recorded whether it threw synchronously, returned a promise that rejected, or worked |
 | Documentation | The type definitions say that `ditto.config` and `store.observers` throw after `close()`, and that `auth.login` throws `authentication/failed-to-authenticate` when the instance is closed |
 
@@ -454,9 +468,9 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, one run each; the results were the same on all three releases |
-| Setup | Inside a read-write transaction, we ran an `INSERT` and a `SELECT` through `ditto.store.execute`, and started a read-write transaction and a read-only transaction. A call that had not completed after 4 seconds counted as deadlocked (in [A deadlocked transaction does not end the process](transaction-behavior.md#a-deadlocked-transaction-does-not-end-the-process), one had still not completed after 306 seconds) |
-| Documentation | The description of `Store.transaction()` in the JavaScript SDK's type definitions (the same text in 5.0.3 and 5.2.0) warns: "**Warning:** Calling `ditto.store.execute()` or creating a nested transaction within a transaction may lead to a deadlock." |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
+| Setup | Inside a read-write transaction, we ran an `INSERT` and a `SELECT` through `ditto.store.execute`, and started a read-write transaction and a read-only transaction. A call that had not completed after 4 seconds counted as deadlocked (in [A deadlocked transaction does not end the process](transaction-behavior.md#a-deadlocked-transaction-does-not-end-the-process), one had still not completed after 330 seconds) |
+| Documentation | The description of `Store.transaction()` in the JavaScript SDK's type definitions warns: "**Warning:** Calling `ditto.store.execute()` or creating a nested transaction within a transaction may lead to a deadlock." |
 
 - An `INSERT` through `ditto.store.execute` inside a read-write transaction never completes, and raises no exception. A `SELECT` completes, but, like any read outside the transaction, it does not see the transaction's writes (see [Reads outside a read-write transaction see only committed data](transaction-behavior.md#reads-outside-a-read-write-transaction-see-only-committed-data)).
 - A read-write transaction started inside a read-write transaction never completes. A read-only transaction started inside completes.
@@ -467,13 +481,13 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, three runs each; without a handler for the statement's failure, five runs each; the `forEach` case, three runs each. The results were the same on all three releases |
+| Observed on | SDK 5.3.1, three runs: with a handler for the failure, a `tx` used after its transaction, the return value, and a callback that throws. SDK 5.2.0: without a handler, five runs; `forEach` and `Promise.all`, three runs each |
 | Setup | The callback of a read-write transaction called `tx.execute(...)` to change `v`, which was 1, without `await`, and returned. Variants: with and without a handler for the statement's failure; three `INSERT` statements in `[1, 2, 3].forEach(async (i) => { await tx.execute(INSERT ...) })`; and, for comparison, `await Promise.all(items.map((item) => tx.execute(...)))` |
 
 - When the callback returns without awaiting `tx.execute(...)`, the transaction ends without an error. The statement fails afterwards with a `store/backend` error, `No active write transaction found with id ... Active write transaction id: None`, and the value does not change (`v` stays 1).
-- When nothing handles that failure, it becomes an unhandled promise rejection, and Node.js ends the process with exit code 1. This happened in 4 of 5 runs on 5.2.0 and in 1 of 5 runs on 5.1.0, depending on when the rejection occurred.
-- The `forEach` form behaves the same: the transaction ends without an error, none of the three documents is inserted, and all three statements become unhandled rejections. Each is caused by `No active write transaction found`; on 5.1.0 and 5.2.0, the message has the prefix `Query failed: ... Insert failed: <store> No active write transaction found ...`. Later transactions and `close()` worked normally.
-- `await Promise.all(items.map((item) => tx.execute(...)))` worked correctly on all three releases, with 10 `INSERT` statements, and with 10 `SELECT` statements in a read-only transaction. Running the statements in parallel is not the problem; not awaiting them is.
+- When nothing handles that failure, it becomes an unhandled promise rejection, and Node.js ends the process with exit code 1. This happened in 4 of 5 runs, depending on when the rejection occurred.
+- The `forEach` form behaves the same: the transaction ends without an error, none of the three documents is inserted, and all three statements become unhandled rejections. Each is caused by `No active write transaction found`; the message has the prefix `Query failed: ... Insert failed: <store> No active write transaction found ...`. Later transactions and `close()` worked normally.
+- `await Promise.all(items.map((item) => tx.execute(...)))` worked correctly, with 10 `INSERT` statements, and with 10 `SELECT` statements in a read-only transaction. Running the statements in parallel is not the problem; not awaiting them is.
 - A `tx` taken out of the transaction and used after the transaction has ended fails with the same error.
 - The callback's return value becomes the result of `transaction()`, and a callback that throws rolls back its writes.
 
@@ -485,14 +499,14 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, five runs each for each kind of callback, for `store.execute`, and for the script that kept a timer; deterministic. The CommonJS script, and the script that started sync: three runs each on 5.1.0 and 5.2.0. The results were the same on all three releases |
+| Observed on | SDK 5.3.1, five runs of each variant; every run gave the same result. The script that started sync: SDK 5.2.0, three runs |
 | Setup | A Node.js script with nothing else that kept the event loop alive (no timer, no server) awaited `ditto.store.transaction(...)` with a read-write callback, a read-only callback, or a callback that did nothing. For comparison, the same script ran `store.execute` without a transaction, and kept a `setInterval` timer. Variants: a CommonJS script without top-level `await`, which called `async function main()`, and a script that started sync with `sync.start()` before the same transaction |
 
-- Without anything that keeps the event loop alive, `await ditto.store.transaction(...)` makes Node.js print `Warning: Detected unsettled top-level await` and begin to exit. An SDK callback that arrives afterwards ends the process with `Panic: Error { status: PendingException, reason: "" }` (exit code 134). This happened with all three kinds of callback, in all five runs.
-- A CommonJS script without top-level `await` fails the same way. No warning appears: Node.js begins to exit normally (`process.on('exit')` is called with exit code 0), and then the same panic ends the process (exit code 134). In both forms, the code after the transaction does not run.
-- `store.execute` without a transaction completed in all five runs, and so did 500 `store.execute` calls run in parallel with `Promise.all` (see [Parallel writes are safe, but parallel read-modify-write loses updates](transaction-behavior.md#parallel-writes-are-safe-but-parallel-read-modify-write-loses-updates)).
+- Without anything that keeps the event loop alive, `await ditto.store.transaction(...)` makes Node.js print `Warning: Detected unsettled top-level await` and begin to exit. An SDK callback that arrives afterwards ends the process with `Panic: Error { status: PendingException, reason: "" }` (`SIGABRT`). This happened with all three kinds of callback, in all five runs.
+- A CommonJS script without top-level `await` fails the same way. No warning appears: Node.js begins to exit normally (`process.on('exit')` is called with exit code 0), and then the same panic ends the process (`SIGABRT`). In both forms, the code after the transaction does not run.
+- `store.execute` without a transaction completed in all five runs, also without a call of `close()`, and so did 500 `store.execute` calls run in parallel with `Promise.all` (see [Parallel writes are safe, but parallel read-modify-write loses updates](transaction-behavior.md#parallel-writes-are-safe-but-parallel-read-modify-write-loses-updates)).
 - With a `setInterval` timer kept running, the failure did not occur in any of the five runs. It did not occur inside a `node --test` test either, because the test runner keeps the event loop alive. Apps whose event loop always runs, such as servers or Electron apps, are not affected.
-- A script that started sync (`sync.start()`, then the same transaction) completed in every run. Run again without sync on the same day, the script ended abnormally in every run (exit code 134 or 139, with `PendingException` or `InvalidArg` in the panic message). Only scripts that do not start sync, such as seed, migration, and command-line scripts, are affected.
+- A script that started sync (`sync.start()`, then the same transaction) completed in every run. Only scripts that do not start sync, such as seed, migration, and command-line scripts, are affected.
 - The same kind of abnormal exit also occurs occasionally with `fetchAttachment()`; with a transaction, it occurred every time. The other tests behind these pages always kept a timer running, so this failure did not affect them.
 
 **Used in:** [Transactions in JavaScript](../../best-practices/platforms/javascript.md#transactions-in-javascript), [Testing in JavaScript](../../best-practices/platforms/javascript.md#testing-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
@@ -501,15 +515,13 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, one run each; the longer wait: SDK 5.1.0 and 5.2.0, three runs each (2026-11-07) |
-| Setup | While a read-write transaction was paused at an `await` inside its callback, we called `ditto.close()`, and then let the transaction continue. In the later runs, the transaction waited for a promise that the test resolved only after `close()` had been pending for 15 seconds |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result. The longer wait: SDK 5.2.0, three runs |
+| Setup | While a read-write transaction was paused at an `await` inside its callback, we called `ditto.close()`, and then let the transaction continue. In the longer wait, the transaction waited for a promise that the test resolved only after `close()` had been pending for 15 seconds |
 | Documentation | The description of `Store.transaction()` in the JavaScript SDK's type definitions says: "When a Ditto instance goes out of scope, it will drive all pending transactions to completion before being shut down." |
 
 - `close()` had not completed after 3 seconds. When the transaction continued, its next `tx.execute` succeeded, the transaction ended, and then `close()` completed.
-- The SDK's code matches: in the JavaScript SDK 5.2.0, `Ditto.close()` sets `isClosed`, stops sync, and then waits with `Promise.allSettled` until all pending operations have finished.
+- The SDK's code matches: `Ditto.close()` sets `isClosed`, stops sync, and then waits with `Promise.allSettled` until all pending operations have finished.
 - `close()` waits as long as the transaction does: with the transaction still waiting, `close()` had not completed after 15 seconds; once the transaction ended, `close()` completed. A transaction that never ends, such as a deadlocked one, therefore keeps `close()` from completing.
-
-**Not tested:** Flutter.
 
 **Used in:** [Resource Cleanup and Shutdown](../../best-practices/setup-and-lifecycle.md#resource-cleanup-and-shutdown), [Concurrency and Duration](../../best-practices/transactions.md#concurrency-and-duration), [Closing Ditto in JavaScript](../../best-practices/platforms/javascript.md#closing-ditto-in-javascript), [Behavior Specific to the JavaScript SDK](../../best-practices/platforms/javascript.md#behavior-specific-to-the-javascript-sdk).
 
@@ -517,18 +529,18 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.0.3, 5.1.0, and 5.2.0, two runs each (cancelling an observer: one run each). Calls after `close()`: one run each on 5.1.0 and 5.2.0. Sending to another device: 54 runs |
+| Observed on | SDK 5.3.1, three runs each of the pending writes, the cancelled observer, and the calls after `close()`; every run gave the same result. Sending to another device: three runs of three trials |
 | Setup | We started 200 `INSERT` statements without awaiting them and then awaited `ditto.close()` at once; we also started an `INSERT` right after calling `close()`, before awaiting it. Then we reopened the directory and counted the documents. Separately, we cancelled a store observer while writes continued, called each API after `close()`, and closed Ditto right after a write that was not awaited while another device was connected |
 
-- `close()` completed in 81 to 172 ms, and all 200 inserts had succeeded; after reopening, all 200 documents were there.
+- `close()` completed in 117 to 263 ms, and all 200 inserts had succeeded; after reopening, all 200 documents were there.
 - An `INSERT` started right after `close()` was called, before it was awaited, also succeeded and was there after reopening.
 - `execute` after `close()` had completed failed with `Can't perform operation using a Ditto instance that has been closed.`
 - After a store observer was cancelled with `cancel()` while writes continued, it received 0 callbacks.
 - The JavaScript SDK wraps `execute` in `deferCloseAsync`, the same mechanism as for transactions (see [In JavaScript, close() waits for open transactions](#in-javascript-close-waits-for-open-transactions)), so `close()` waits for operations in progress.
 - After `close()`, `store.execute`, `store.transaction`, `registerObserver`, `registerSubscription`, `sync.start()`, `sync.isActive`, `presence.graph`, and `updateTransportConfig` all throw `Error: Can't perform operation using a Ditto instance that has been closed.` This is a plain `Error`, not a `DittoError`. `cancel()` on subscriptions and observers registered before closing, and a second `close()`, raise no error, so cleanup code can cancel after closing and can call `close()` twice.
-- `close()` waits only for local writes, not until they have been sent. When `close()` followed right after a write that was not awaited, the write was stored but reached the other device in 0 of 54 runs; it arrives at the next sync (see [A write made right before close or stop may not leave the device](subscriptions-and-replication.md#a-write-made-right-before-close-or-stop-may-not-leave-the-device)).
+- `close()` waits only for local writes, not until they have been sent. When `close()` followed right after a write that was not awaited, the write was stored but reached the other device in none of 18 trials; it arrives at the next sync (see [A write made right before close or stop may not leave the device](subscriptions-and-replication.md#a-write-made-right-before-close-or-stop-may-not-leave-the-device)).
 
-**Not tested:** Flutter, including whether its `close()` waits for pending work on 5.2.0.
+**Not tested:** more pending writes.
 
 **Used in:** [Resource Cleanup and Shutdown](../../best-practices/setup-and-lifecycle.md#resource-cleanup-and-shutdown), [Closing Ditto in JavaScript](../../best-practices/platforms/javascript.md#closing-ditto-in-javascript).
 
@@ -538,21 +550,21 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 | | |
 |---|---|
-| Observed on | SDK 5.1.0 and 5.2.0, two runs each; the results were the same on both releases, except one result that depends on random bytes (below). Fetches that only had an event handler, one run on each release |
+| Observed on | SDK 5.3.1, three runs |
 | Setup | `fetchAttachment(token, onEvent)` on: (1) the store that had created the attachment; (2) a store that had never connected to another, with four values that are not valid tokens and with the first store's token; (3) a store connected to the holder over 127.0.0.1 without a subscription to the document, with tokens passed inside the process, while the holder was connected and after it had stopped sync; (4) a store that had received a document with a 20,000-byte attachment by sync, after the holder had stopped sync; the holder started sync again 5 seconds into the fetch. Each fetch was awaited for up to 5 seconds, the last one for 30 more seconds after the restart. Separately, failing fetches that only had an event handler and were never awaited |
-| Documentation | The `fetchAttachment` documentation of `@dittolive/ditto` 5.2.0 lists the errors `store/attachment-not-found` and `store/attachment-token-invalid` |
+| Documentation | The `fetchAttachment` documentation lists the errors `store/attachment-not-found` and `store/attachment-token-invalid` |
 
 | Token | What `fetchAttachment` did |
 |---|---|
 | On the store that created the attachment | Resolved within 2 ms with the same bytes, after one `Completed` event |
 | An `id` that is not base64 | Threw at once: a `DittoError` with the code `internal` (`Invalid base64 encoding.`) |
 | An object without `id` | Threw at once: a plain `Error` (`` InvalidArg: Expected a pointer (`{ addr }` object) ``) |
-| An `id` of random bytes, 8 bytes or 34 (the length of a real ID) | Rejected within 2 ms with `store/attachment-token-invalid`, without an event, in 7 of 8 fetches; once (8 bytes, SDK 5.2.0), a `Deleted` event and `store/attachment-not-found`, as in the next row |
+| An `id` of random bytes, 8 bytes or 34 (the length of a real ID) | Rejected at once with `store/attachment-token-invalid`, without an event |
 | A valid token on a store that had never connected | A `Deleted` event, then rejected with `store/attachment-not-found` (`The attachment was not found.`), within 2 ms |
 | A valid token passed inside the process to a store connected to the holder, which had not received the document | The same, also while the holder was connected: the fetch did not ask the holder for the blob |
-| A token received by sync, after the holder had stopped sync | Pending for 5 seconds, without an event or an error. After the holder had started sync again, it completed 5.05 to 5.14 seconds later with all 20,000 bytes, after one `Completed` event and no `Progress` event |
+| A token received by sync, after the holder had stopped sync | Pending for 5 seconds, without an event or an error. After the holder had started sync again, it completed about 5 seconds later with all 20,000 bytes, after one `Completed` event and no `Progress` event |
 
-- A store can fetch a blob only through a token that it received in a document by sync. A token that an app passes to another store in some other way fails at once, even when the holder is connected. Which conditions make a fetch end at once and which make it wait, including a store that deleted the document and opened again (it ends at once on SDK 5.2.0 and waits on 5.1.0), is in [A fetch waits while no device holds the blob, and a device that deleted the document still serves it](attachment-behavior.md#a-fetch-waits-while-no-device-holds-the-blob-and-a-device-that-deleted-the-document-still-serves-it).
+- A store can fetch a blob only through a token that it received in a document by sync. A token that an app passes to another store in some other way fails at once, even when the holder is connected. Which conditions make a fetch end at once and which make it wait is in [A fetch waits while no device holds the blob, and a device that deleted the document still serves it](attachment-behavior.md#a-fetch-waits-while-no-device-holds-the-blob-and-a-device-that-deleted-the-document-still-serves-it).
 - The `Deleted` event in these rows reports a token that Ditto rejected as not found when the fetch started; the SDK emits it before it rejects. A fetch that was already pending did not end with `Deleted` when its document was deleted (see the entry linked above). The Kotlin SDK reports the same case as an exception (see [In Kotlin, fetchAttachment waits without progress while no peer delivers the blob](kotlin-sdk.md#in-kotlin-fetchattachment-waits-without-progress-while-no-peer-delivers-the-blob)).
 - A fetch whose holder is not connected gives no sign; only a timer of the app notices it.
 - Failing fetches that had only an event handler, with `Deleted` and `store/attachment-not-found` or with `store/attachment-token-invalid`, and a fetcher stopped from its `Deleted` event caused no unhandled rejection, so an app does not need to await the fetcher to avoid one.
@@ -561,13 +573,26 @@ Later runs on SDK 5.1.0 (three runs) and 5.2.0 (four runs), which also read the 
 
 **Used in:** [Attachments in JavaScript](../../best-practices/platforms/javascript.md#attachments-in-javascript).
 
+### In JavaScript, copyToPath() rejects when the file exists
+
+| | |
+|---|---|
+| Observed on | SDK 5.3.1, three runs on Node.js |
+| Setup | One device. We fetched an attachment and called `attachment.copyToPath(path)` twice with the same path |
+
+- The first call wrote the file. The second rejected with a Node.js error whose `code` is `EEXIST`, and the file stayed as it was.
+
+**Not tested:** React Native.
+
+**Used in:** [Changes in SDK 5.3](../upgrading.md#changes-in-sdk-53), [Logging in JavaScript](../../best-practices/platforms/javascript.md#logging-in-javascript).
+
 ## JavaScript Logging
 
 ### In JavaScript, the custom log callback stays installed after close()
 
 | | |
 |---|---|
-| Observed on | SDK 5.2.0 and 5.1.0, three runs each; every run gave the same result |
+| Observed on | SDK 5.3.1, three runs; every run gave the same result |
 | Setup | `Logger.setCustomLogCallback()` with a callback that collected messages starting with `marker`; one store opened and closed; `Logger.info()` before `close()`, after `close()`, and after another store had been opened; then `Logger.setCustomLogCallback(undefined)` and one more `Logger.info()` |
 | Documentation | The type definitions describe the callback as process-wide; they say nothing about `close()` |
 

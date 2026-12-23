@@ -9,7 +9,7 @@ Write one helper that every local store test uses. It:
 1. Creates a new temporary directory for each test and opens a small-peers-only instance (the default connection mode) in it, with any UUID as the Database ID.
 2. Passes the same system parameters that your app passes in its `DittoConfig`, and runs the same startup code that creates your app's indexes.
 3. Never starts sync, so it needs no license token and no network and can run in CI.
-4. Closes the instance and deletes the directory when the test ends, also when it fails (on Flutter 5.2.0, after the last test of the file: `§ A local-store test helper in Flutter`).
+4. Closes the instance and deletes the directory when the test ends, also when it fails.
 
 ```sql
 -- A first test: a new store is empty

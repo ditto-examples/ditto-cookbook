@@ -1,4 +1,4 @@
-// State management with store observers in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// State management with store observers in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Patterns: 1. a model object that owns one observer and cancels it; 2.
 // Equatable model values instead of DittoQueryResult objects; 3. separate

@@ -5,18 +5,18 @@ description: "Ditto SDK DQL reads and writes, subscriptions, and store observers
 
 # Ditto Query and Sync Patterns
 
-DQL statements, subscriptions, and store observers: what syncs, what a query sees, and cheap observers and upserts. Targets Ditto SDK 5.2.0 in every SDK.
+DQL statements, subscriptions, and store observers: what syncs, what a query sees, and cheap observers and upserts. Targets Ditto SDK 5.3.1 in every SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. DQL examples: `examples/*.sql` (every SDK); API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
 
 ## Prevents
 
-- DQL built with string interpolation; filters that silently drop documents (MISSING vs NULL, `IN (:values)`, `ANY ... SATISFIES`)
+- DQL built with string interpolation; filters that silently drop documents (MISSING vs NULL, `IN (:values)`)
 - "Synced data does not show": no subscription matches it, or none after a reopen
 - Subscriptions rejected at registration or re-registered on every filter change
 - Unreleased subscriptions and observers; Flutter `onChange` observers retaining every result
@@ -86,6 +86,8 @@ Keep `DQL_RESTRICT_SUBSCRIPTIONS` at its default (`true`); `false` allows statef
 **✅ DO**: filter by stable partition keys (tenant, store, region, team); use the same subscriptions on peers in the same role; keep predicates flat; give relay devices at least the subscriptions of the devices behind them.
 **❌ DON'T**: subscribe to entire large collections "just in case" (except small reference data that every device needs); filter subscriptions on fields that change often (`status`, `assignee`): a document that stops matching stays as a stale copy that local queries return, without later edits or its deletion.
 
+Priority: give small urgent collections `High` and large ones that nobody waits for `Bulk`; use one priority for collections written together in a transaction (`§ Subscription priority`).
+
 Soft delete: relaying devices keep flagged documents in their subscriptions; hide them locally with `coalesce(isDeleted, false) = false` (`storage-lifecycle`).
 
 `§ Subscription Rules`, `§ Scope Balancing`, `§ Soft delete, subscriptions, and cleanup`
@@ -102,7 +104,7 @@ Changing subscriptions makes peers re-evaluate which documents to send; avoid ch
 
 `sync.stop()` pauses subscriptions (resumed by `start()`); closing Ditto cancels them.
 
-> **Note (SDK 5.1.0 and 5.2.0):** In Flutter, do not read `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from `ditto.sync.subscriptions` elements; for subscriptions without arguments this ended the app or threw in testing. Read only `queryString` and `isCancelled`; keep your own references.
+> **Note:** In Flutter, do not read `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from `ditto.sync.subscriptions` elements; for subscriptions without arguments this ended the app or threw in testing. Read only `queryString` and `isCancelled`; keep your own references.
 
 `§ Subscription Lifecycle`, `§ Sync stop, close, and inspection` · Examples: `subscription-lifecycle-good` and `subscription-lifecycle-bad` in `examples/<sdk>/`
 
@@ -114,7 +116,7 @@ Changing subscriptions makes peers re-evaluate which documents to send; avoid ch
 | Array field contains a value | `:tag IN tags` or `array_contains(tags, :tag)` (no index) |
 | ❌ Array parameter in parentheses | `status IN (:statuses)` matches nothing |
 
-> **Note (SDK 5.1.0 and 5.2.0):** `ANY ... SATISFIES ... END` in `WHERE` over a parameter or literal array returns no rows. Use `status IN :statuses` or `array_contains(:statuses, status)`. A subscription with it still syncs the documents; only the list is empty.
+`ANY ... SATISFIES ... END` tests the elements of an array against a condition of your own; for plain membership, `IN` is simpler and can use an index.
 
 `§ Filtering by Membership`
 
@@ -132,13 +134,13 @@ Changing subscriptions makes peers re-evaluate which documents to send; avoid ch
 
 `§ INSERT and Conflict Handling`, `§ UPDATE` · Example: [dql-writes.sql](examples/dql-writes.sql)
 
-### 7. Index the inner collection of a JOIN (SDK 5.1+) (CRITICAL)
+### 7. Index the inner collection of a JOIN (CRITICAL)
 
 Joins (`INNER`, `LEFT`, `RIGHT` as first join only) run on local data. The inner collection's join key needs an index, or the join must be on its `_id`; otherwise the query fails (`disallowed without appropriate index support`).
 **✅ DO**: `CREATE INDEX IF NOT EXISTS idx_orders_customerId ON orders (customerId)` for `... JOIN orders o ON o.customerId = c._id`; qualify every field with its alias and alias colliding fields; subscribe to each joined collection separately; filter the outer collection selectively.
 **❌ DON'T**: use `JOIN` in subscriptions or on Ditto Server; use `USE INDEX ''` on large collections to silence the index error.
 
-`§ Joining Collections (SDK 5.1+)`
+`§ Joining Collections`
 
 ### 8. Copy values out of query results right away (CRITICAL)
 
@@ -164,7 +166,7 @@ INSERT INTO orders DOCUMENTS ({_id: 'order-1', status: 'open'})
 
 ### 10. Delete and evict by ID with WHERE (CRITICAL)
 
-Select by ID with `WHERE _id = :id` or `WHERE _id IN :ids`: planned as an ID lookup, it works on every release. On SDK 5.1.0, `DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate removes nothing, without an error (`§ Known Issues in SDK 5.1.0`).
+Select by ID with `WHERE _id = :id` or `WHERE _id IN :ids`: planned as an ID lookup.
 
 `DELETE` removes on all peers (tombstone); `EVICT` on this device only. Strategy: `storage-lifecycle`.
 
@@ -181,7 +183,7 @@ An observer runs its query and holds memory until released. Give it one owner (a
 | Kotlin | `observe(...)` (a `Flow`) collected in the owner's scope, or `registerObserver(query, args) { }` | Release: cancel the collector (`observe`) or `close()` |
 | Swift | `registerObserver(query:arguments:handler:)`; keep the `DittoStoreObserver` and `cancel()` it | Delivered on the main queue by default |
 
-> **Note (SDK 5.1.0 and 5.2.0):** In Flutter, with `onChange` (and always with `registerObserverV2`), every result is also queued in `changes`, and memory grows until something listens: listen right after registering, or drain it (`observer.changes.listen((_) {})`).
+> **Note:** In Flutter, with `onChange` (and always with `registerObserverV2`), every result is also queued in `changes`, and memory grows until something listens: listen right after registering, or drain it (`observer.changes.listen((_) {})`).
 
 **✅ DO**: register in the owner's start hook, and again when the query's inputs change; give each screen region its own small observer; use `COUNT(*)` for badges; keep callbacks short.
 **❌ DON'T**: register in render code; create an observer per list item; observe a whole collection at the screen root; rely on garbage collection or `close()`.
@@ -190,9 +192,9 @@ An observer runs its query and holds memory until released. Give it one owner (a
 
 ### 12. Hand slow observer work to performance-observability (HIGH)
 
-For slow or `async` per-update work, use the SDK's backpressure API **(SDK 5.1+)**: Flutter `registerObserverV2` or `registerObserverWithSignalNext` (both Experimental), JavaScript `registerObserverWithSignalNext`, Swift `handlerWithSignalNext:`, Kotlin a suspending handler or `collect`.
+For slow or `async` per-update work, use the SDK's backpressure API: Flutter `registerObserverV2` or `registerObserverWithSignalNext` (both Experimental), JavaScript `registerObserverWithSignalNext`, Swift `handlerWithSignalNext:`, Kotlin a suspending handler or `collect`.
 
-`§ Backpressure (SDK 5.1+)`, `§ Choosing an observer API` · Example: `observer-backpressure` in `examples/<sdk>/`
+`§ Backpressure`, `§ Choosing an observer API` · Example: `observer-backpressure` in `examples/<sdk>/`
 
 ### 13. Put ORDER BY and LIMIT in local queries, with a tie-breaker (MEDIUM)
 
@@ -200,11 +202,11 @@ Without `ORDER BY` (observers included) order is not guaranteed. Add a unique ti
 
 `§ ORDER BY`, `§ LIMIT and OFFSET` · Details: [reference/dql-reference.md](reference/dql-reference.md#order-by-limit-and-offset), [reference/query-optimization.md](reference/query-optimization.md#pagination)
 
-### 14. Use RETURNING instead of write-then-read (SDK 5.1+) (MEDIUM)
+### 14. Use RETURNING instead of write-then-read (MEDIUM)
 
 `RETURNING` on `INSERT`, `UPDATE`, `DELETE`, or `EVICT` returns the affected documents in `items` (after the update; before removal).
 
-`§ RETURNING (SDK 5.1+)` · Details: [reference/dql-reference.md](reference/dql-reference.md#returning-sdk-51)
+`§ RETURNING` · Details: [reference/dql-reference.md](reference/dql-reference.md#returning)
 
 ### 15. Repeat expressions in GROUP BY and HAVING (MEDIUM)
 
@@ -223,7 +225,6 @@ The differ (`Differ`; `DittoDiffer` in Swift; Kotlin's observer `DittoDiff`) rep
 - [ ] Values passed as `:parameters`; arrays as `IN :values` (no parentheses)
 - [ ] Inline object literal keys quoted; documents passed as `DOCUMENTS (:doc)`
 - [ ] Optional booleans filtered with `coalesce(field, false)`; existence tested with `IS [NOT] MISSING`
-- [ ] No `ANY` or `EVERY ... SATISFIES` over a parameter or literal array in `WHERE`
 - [ ] `ORDER BY` with `_id` tie-breaker wherever order matters; `LIMIT` combined with `ORDER BY`
 - [ ] `GROUP BY` / `HAVING` repeat expressions; empty aggregates wrapped with `ifmissing`
 - [ ] JOIN inner keys indexed (or joined on `_id`); fields qualified with aliases

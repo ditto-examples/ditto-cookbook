@@ -1,4 +1,4 @@
-// Attachment fetch with a stall timeout in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Attachment fetch with a stall timeout in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // fetchAttachment suspends until the attachment is available and has no
 // timeout of its own: while no peer delivers the blob, it waits without

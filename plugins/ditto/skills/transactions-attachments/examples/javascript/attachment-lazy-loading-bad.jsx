@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0, React 19): Attachment loading anti-patterns
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1, React 19): Attachment loading anti-patterns
 //
 // Every function below runs. The problems appear at runtime.
 //

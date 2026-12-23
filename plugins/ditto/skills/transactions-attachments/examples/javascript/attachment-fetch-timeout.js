@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0): Attachment fetch timeouts
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1): Attachment fetch timeouts
 //
 // Ditto has no fetch timeout and no "not available" event. While no connected
 // peer has the blob, the fetcher simply reports nothing. Guard each fetch with

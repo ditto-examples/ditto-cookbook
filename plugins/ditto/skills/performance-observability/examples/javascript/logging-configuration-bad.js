@@ -1,4 +1,4 @@
-// Logging and diagnostics anti-patterns for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0).
+// Logging and diagnostics anti-patterns for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1).
 //
 // Each function runs, but loses diagnostics, slows the app down, or fails
 // later. The corrected versions are in logging-configuration-good.js.
@@ -61,8 +61,8 @@ export async function enlargeLogRotation(ditto) {
 }
 
 // ❌ BAD: Passing a system parameter only with ALTER SYSTEM after open. It is
-// not persisted and applies only after Ditto has started; on SDK 5.2+, pass it
-// in DittoConfig.systemParameters on every open.
+// not persisted and applies only after Ditto has started; pass it in
+// DittoConfig.systemParameters on every open.
 export async function strictModeAfterOpen() {
   const ditto = await Ditto.open(new DittoConfig({ databaseID: 'YOUR_DATABASE_ID', connect: { mode: 'smallPeersOnly' } }));
   await ditto.store.execute('ALTER SYSTEM SET DQL_SLOW_REQUEST_WARN_SECONDS = 10');

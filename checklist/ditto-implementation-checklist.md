@@ -1,8 +1,8 @@
 # Ditto SDK Implementation Checklist
 
-> **Version**: 3.7
-> **Last Updated**: 2026-11-17
-> **Applies to**: Ditto SDK 5.2.0 for Flutter, JavaScript, Kotlin, and Swift
+> **Version**: 4.0
+> **Last Updated**: 2026-12-22
+> **Applies to**: Ditto SDK 5.3.1 for Flutter, JavaScript, Kotlin, and Swift
 >
 > **Ditto documentation**: [https://docs.ditto.live](https://docs.ditto.live)
 >
@@ -12,35 +12,34 @@
 
 ### ☐ Pin the SDK version and meet the platform requirements
 
-**What this means:** Pin the exact SDK version in your dependency file so that every developer and every CI build uses the same release: `ditto_live` in `pubspec.yaml` (Flutter), `@dittolive/ditto` in `package.json` (JavaScript), `com.ditto:ditto-kotlin` in your Gradle file (Kotlin), or `DittoSwift` through Swift Package Manager (Swift). Then check the requirements of SDK 5.2.0 on your SDK's page of the guide:
+**What this means:** Pin the exact SDK version in your dependency file so that every developer and every CI build uses the same release: `ditto_live` in `pubspec.yaml` (Flutter), `@dittolive/ditto` in `package.json` (JavaScript), `com.ditto:ditto-kotlin` in your Gradle file (Kotlin), or `DittoSwift` through Swift Package Manager (Swift). Then check the requirements of SDK 5.3.1 on your SDK's page of the guide:
 - Request the Bluetooth, local network, and nearby-device permissions that peer-to-peer sync needs before sync starts
-- Flutter: Dart 3.5.4+ and Flutter 3.24.5+; iOS 15+ and macOS 12+ on arm64 only (Intel Macs and x86_64 simulators are not supported), with CocoaPods; Android `minSdk` 24, set explicitly in your app's Gradle file, and Kotlin Gradle plugin 2.0+
+- Flutter: Dart 3.5.4+ and Flutter 3.24.5+; iOS 15+ and macOS 12+ on arm64 only (Intel Macs and x86_64 simulators are not supported), with Swift Package Manager or CocoaPods; Android `minSdk` 24, set explicitly in your app's Gradle file, and Kotlin Gradle plugin 2.0+
 - Flutter Web: data is kept in memory only, sync works only over WebSocket with Ditto Server, and indexes are not supported
 
 **Why this matters:** Without a pinned version, developers, CI, and devices can end up on different SDK releases. Missing permissions and unsupported architectures are found late: they usually show up as peers that never connect, not as a clear error.
 
 **Best-practices guide:** Requirements, Installing the Flutter SDK, Installing the JavaScript SDK, Installing the Kotlin SDK, Installing the Swift SDK
 
-### ☐ Upgrade from SDK 5.1 safely, and avoid 5.1.0 issues until every device is upgraded
+### ☐ Upgrade to SDK 5.3 in stages, and check what changed
 
-**What this means:** SDK 5.2 syncs with devices on earlier 5.x releases, so you can roll out the upgrade gradually. Until every device runs 5.2.0, avoid the 5.1.0 issues that return wrong results without an error:
-- Target `DELETE` and `EVICT` with `WHERE _id IN :ids`, not with `USE IDS` alone
-- Keep all keys of a composite index in one direction, such as `(status, createdAt)`, also for indexes that `ADVISE` suggests
-- Use `SELECT *` for sorted queries that use an index, or sort in your code
-- Do not test several properties of an array element in one `ANY ... SATISFIES` condition in `WHERE`
-- Write the field on the left of a comparison (`a > 1`, not `1 < a`)
+**What this means:** SDK 5.3 syncs with devices on earlier 5.x releases, so you can roll out the upgrade gradually. Before you release it, review the changes that can affect your app:
+- Queries that group or count mixed numbers can return fewer groups, because `GROUP BY` treats `1` and `1.0` as the same value
+- Monitoring that searches the logs for long transactions needs new messages: by default, Ditto now logs the write that waits, not the transaction that runs
+- In Swift, replace `login` with a completion handler by `try await login(token:provider:)`
+- In JavaScript, remove code that compensated for the inverted `isStopped`
 
-In Flutter, an app that passes a relative `persistenceDirectory` opens an empty store after the upgrade, because 5.2 resolves the path under the application support directory instead of the documents directory: before you release the upgrade, pass the absolute path of the 5.1 location. If your diagnostics read `system:request_history`, set `DQL_REQUEST_HISTORY_SIZE` explicitly: its default drops from 4096 to 128 entries. To find the devices that still run an older release, read `dittoSdkVersion` of the peers in the presence graph.
+If you upgrade from 5.1 or earlier, also project `_id` in observers that key their rows by it, and set `DQL_REQUEST_HISTORY_SIZE` if your diagnostics read `system:request_history`. In Flutter, pass the absolute path of the old location if your app used a relative `persistenceDirectory`. While older devices remain, avoid the issues that only they have; the guide lists them with a workaround for each. To find these devices, read `dittoSdkVersion` of the peers in the presence graph.
 
-**Why this matters:** In our testing, peers on 5.1.0 and 5.2.0 merged concurrent edits to the same documents, but a merge that pushed a document over the hard size limit ended differently on each release. These 5.1.0 issues raise no error, so they look like missing, misordered, or unexpectedly changed data. For example, an index that mixes `ASC` and `DESC` keys returns rows in the wrong order (with `LIMIT`, the wrong rows), and a multi-property `ANY ... SATISFIES` condition matches every document, so an `UPDATE` or `DELETE` that uses it changes them all. SDK 5.2.0 fixes these issues but does not repair data written before the upgrade: Kotlin and Java apps on 5.1 stored negative integers passed in map arguments as one less (`-5` as `-6`). In Flutter since 5.2, a relative `persistenceDirectory` is resolved against the application support directory, and only `persistenceDirectory: null` falls back to the previous default location. SDK 5.2 keeps the on-disk format of 5.1, so an app can go back to 5.1 without special steps.
+**Why this matters:** Several issues of earlier releases return wrong results without an error, so they look like missing or misordered data. SDK 5.3 fixes them, but only on the devices that run it, and it does not repair data that an earlier release stored: Kotlin and Java apps on 5.1 could store negative integers in map arguments as one less (`-5` as `-6`). In our testing, peers on 5.3.1 and on earlier 5.x releases merged concurrent edits to the same documents, but a merge that pushed a document over the hard size limit ended differently on each release. SDK 5.3 keeps the on-disk format of 5.2 and 5.1 by default, so an app can go back to them without special steps.
 
-**Best-practices guide:** Upgrading from SDK 5.1, Changes in SDK 5.2.0, Known Issues in SDK 5.1.0, Rolling Back
+**Best-practices guide:** Changes in SDK 5.3, Features by Release, Issues Fixed Since Earlier Releases, Mixed Releases, Rolling Back
 
 ### ☐ Open one Ditto instance per persistence directory and share it
 
-**What this means:** Open Ditto once at app start and pass the instance to the parts of the app that need it, for example through dependency injection or a service object. If several callers may open Ditto at the same time, let them all wait for the same pending open. Never open a new instance per screen or request, and never reopen a directory before closing has completed. Never read, write, or delete files inside the persistence directory, and never copy it to another device. To remove the local data, use `deleteStore` in Kotlin and Swift (SDK 5.2+); in Flutter and JavaScript, delete the whole directory after closing has completed.
+**What this means:** Open Ditto once at app start and pass the instance to the parts of the app that need it, for example through dependency injection or a service object. If several callers may open Ditto at the same time, let them all wait for the same pending open. Never open a new instance per screen or request, and never reopen a directory before closing has completed. Never read, write, or delete files inside the persistence directory, and never copy it to another device. To remove the local data, use `deleteStore` in Kotlin and Swift; in Flutter and JavaScript, delete the whole directory after closing has completed.
 
-**Why this matters:** What happens when the same process opens a directory that it already has open differs by SDK: in Flutter (SDK 5.1.0), the second open may never complete, and it does not throw, so the code that awaits it stops without any error. Only one `Ditto` instance can use a persistence directory at a time; while another process holds it, opening Ditto fails with `store/persistence-directory-locked`. Include the Database ID in a path you choose: a directory written with another Database ID opens without an error, and its documents sync to the new database. The directory also holds the device's identity and its sync state, so a copied or partly deleted directory breaks sync without an error: in our testing with SDK 5.1.0 and 5.2.0, a copy and the original never converged, and a device that reopened its directory without `ditto_store` did not send some of its new documents. A copy that replaced the original, which was never opened again, synced normally; if both have run, delete the whole directory of one of them so that it syncs again with a new identity.
+**Why this matters:** Only one `Ditto` instance can use a persistence directory at a time: in our testing, opening a directory that was already open, in the same or another process, failed with an error after about a second (`store/persistence-directory-locked` in JavaScript). Include the Database ID in a path you choose: a directory written with another Database ID opens without an error, and its documents sync to the new database. The directory also holds the device's identity and its sync state, so a copied or partly deleted directory breaks sync without an error: in our testing, a copy and the original never converged, and a device that reopened its directory without `ditto_store` did not send some of its new documents. A copy that replaced the original, which was never opened again, synced normally; if both have run, delete the whole directory of one of them so that it syncs again with a new identity.
 
 **Best-practices guide:** One instance per persistence directory, One shared instance in Flutter, One shared instance in JavaScript, One shared instance in Kotlin, One shared instance in Swift
 
@@ -76,7 +75,7 @@ In Flutter, an app that passes a relative `persistenceDirectory` opens an empty 
 
 ### ☐ Pass system parameters in DittoConfig every time you open Ditto
 
-**What this means:** Put the system parameters that your app always needs in the system parameters of `DittoConfig` (SDK 5.2+), in one place next to the rest of your configuration, and pass them on every open. Ditto applies them before it starts, so parameters that Ditto reads only at startup also take effect. Use `ALTER SYSTEM SET` only to change a value while the app runs, and `SHOW` to check a value. On SDK 5.1, whose `DittoConfig` has no system parameters, run `ALTER SYSTEM SET` every time you open Ditto, before you start sync, run queries, or register observers.
+**What this means:** Put the system parameters that your app always needs in the system parameters of `DittoConfig`, in one place next to the rest of your configuration, and pass them on every open. Ditto applies them before it starts, so parameters that Ditto reads only at startup also take effect. Use `ALTER SYSTEM SET` only to change a value while the app runs, and `SHOW` to check a value.
 
 **Why this matters:** System parameters are kept in memory only, however you set them. After an app restart, or after Ditto is closed and reopened, every parameter is back at its default, so settings such as `DQL_STRICT_MODE`, `USER_COLLECTION_SYNC_SCOPES`, and `TOMBSTONE_TTL_HOURS` silently revert. Sync scopes applied after sync has started can let data sync unintentionally. In the configuration, a misspelled name or a value of the wrong type makes opening Ditto fail, so the mistake shows up at startup. With `ALTER SYSTEM` after open, parameters that Ditto reads only at startup, such as `METRICS_EXPORTER_VIRTUAL_COLLECTION_ENABLED`, are stored but have no effect.
 
@@ -92,17 +91,17 @@ In Flutter, an app that passes a relative `persistenceDirectory` opens an empty 
 
 ### ☐ Change transport settings with updateTransportConfig()
 
-**What this means:** Change transports with `ditto.updateTransportConfig`, which starts from the current configuration, and change only what you need, for example all peer-to-peer transports at once or one transport under `peerToPeer`. Never assign a new, empty transport configuration. Treat `global.syncGroup` as an optimization, not as a security boundary. If more than six devices connect to a hub over TCP, raise `MESH_CHOOSER_MAX_WLAN_CONNECTIONS` on the hub so that it is in effect before sync starts: pass it in the system parameters of `DittoConfig` (SDK 5.2+), or on SDK 5.1 run `ALTER SYSTEM SET` after every open. Check how many clients your hub admits, and confirm the setting with Ditto support before you rely on it in production.
+**What this means:** Change transports with `ditto.updateTransportConfig`, which starts from the current configuration, and change only what you need, for example all peer-to-peer transports at once or one transport under `peerToPeer`. Never assign a new, empty transport configuration. Treat `global.syncGroup` as an optimization, not as a security boundary. If more than six devices connect to a hub over TCP, raise `MESH_CHOOSER_MAX_WLAN_CONNECTIONS` on the hub so that it is in effect before sync starts: pass it in the system parameters of `DittoConfig`. Check how many clients your hub admits, and confirm the setting with Ditto support before you rely on it in production.
 
-**Why this matters:** A hand-built configuration can silently stop devices from finding each other. A new transport configuration has every transport disabled, including the peer-to-peer transports that a default instance enables. Changes are applied asynchronously, and invalid values do not fail. In our testing with SDK 5.1.0 and 5.2.0, a device accepted 6 TCP connections by default. Additional clients of a hub received no data, no API reported an error, and only a `WARN` log line showed the problem. On 5.2.0, the default is still 6, and the connections that a device opened itself also count when it decides whether to accept another one, so a hub that also connects to other devices admits fewer clients. Changes of `connect.tcpServers` and of the TCP listener take effect while sync runs, and a device that loses a TCP connection tries again after `connect.retryInterval` (5 seconds by default). A device that only sets `connect.tcpServers` also listens for TCP on all interfaces; bind `listen.tcp` to `127.0.0.1` where it must not accept connections. Connections that a hub accepted over WebSocket did not count toward its TCP limit in our testing (30 clients synced), but Ditto documents no limit for them.
+**Why this matters:** A hand-built configuration can silently stop devices from finding each other. A new transport configuration has every transport disabled, including the peer-to-peer transports that a default instance enables. Changes are applied asynchronously, and invalid values do not fail. In our testing, a device accepted 6 TCP connections by default. Additional clients of a hub received no data, no API reported an error, and only a `WARN` log line showed the problem. The connections that a device opened itself also count when it decides whether to accept another one, so a hub that also connects to other devices admits fewer clients. Changes of `connect.tcpServers` and of the TCP listener take effect while sync runs, and a device that loses a TCP connection tries again after `connect.retryInterval` (5 seconds by default). A device that only sets `connect.tcpServers` also listens for TCP on all interfaces; bind `listen.tcp` to `127.0.0.1` where it must not accept connections. Connections that a hub accepted over WebSocket did not count toward its TCP limit in our testing (30 clients synced), but Ditto documents no limit for them.
 
 **Best-practices guide:** Transport Configuration, Transports and Presence in Flutter, Transports and Presence in JavaScript, Transports and Presence in Kotlin, Transports and Presence in Swift
 
 ### ☐ Release Ditto objects explicitly and await pending work before closing Ditto
 
-**What this means:** Release each Ditto object when you no longer need it: store observers and sync subscriptions (`cancel()`, or `close()` in Kotlin), presence and transport-condition observers, and attachment fetchers. Before you close Ditto, await your own pending queries and transactions, and release your observers. Where a write must reach another device before Ditto closes (at logout or at the end of a shift), wait with a timeout until its `commitID` is confirmed in `system:data_sync_info`. Close Ditto only when the whole app no longer needs it. DittoSwift 5.1.0 and 5.2.0 have no `close()`: Ditto shuts down when the last strong reference to the instance is released, so keep that reference in one owner. On Flutter 5.2.0, avoid closing and reopening Ditto in one process: in our testing, a later `Ditto.open()` or `close()` stopped when subscription or transaction objects of the closed instance were garbage-collected. Each SDK can list what is still registered, such as the store's observers: check that their number does not keep growing as the user moves between screens. In Flutter, also cancel the `StreamSubscription`s on the observers' `changes` streams before closing, and use the instance only from the isolate that opened it.
+**What this means:** Release each Ditto object when you no longer need it: store observers and sync subscriptions (`cancel()`, or `close()` in Kotlin), presence and transport-condition observers, and attachment fetchers. Before you close Ditto, await your own pending queries and transactions, and release your observers. Where a write must reach another device before Ditto closes (at logout or at the end of a shift), wait with a timeout until its `commitID` is confirmed in `system:data_sync_info`. Close Ditto only when the whole app no longer needs it. DittoSwift has no `close()`: Ditto shuts down when the last strong reference to the instance is released, so keep that reference in one owner. Each SDK can list what is still registered, such as the store's observers: check that their number does not keep growing as the user moves between screens. In Flutter, also cancel the `StreamSubscription`s on the observers' `changes` streams before closing, and use the instance only from the isolate that opened it.
 
-**Why this matters:** Ditto objects hold native resources, so do not rely on garbage collection to release them. Closing does not clean up for you. Whether it waits for your pending work differs by SDK: in our testing with SDK 5.1.0 and 5.2.0, Flutter's `close()` failed in-flight `execute()` calls with `DittoClosedException` (the writes were stored) and, while a transaction was open, stopped the isolate; JavaScript's and Kotlin's `close()` waited for them; and in Swift, the release waited for an open transaction, but on 5.2.0 most writes still in flight failed with `useAfterCloseError`. Neither closing nor `sync.stop()` waits for changes that are still being sent: in our testing with SDK 5.1.0 and 5.2.0, a 1 MB write made right before closing did not leave the device until it synced again. In Flutter, `close()` also does not end an `await for` loop over an observer's `changes` stream, `cancel()` no longer does anything once Ditto is closed, and `close()` resets `DittoLogger.customLogCallback` for the whole process.
+**Why this matters:** Ditto objects hold native resources, so do not rely on garbage collection to release them. Closing does not clean up for you. Whether it waits for your pending work differs by SDK: in our testing, every SDK waited for an open transaction, and JavaScript's and Kotlin's `close()` also waited for pending writes, but Flutter's `close()` failed pending `execute()` calls although their writes were stored, and in Swift, writes that waited behind a transaction failed with `useAfterCloseError` and were not stored. Neither closing nor `sync.stop()` waits for changes that are still being sent: in our testing, a 1 MB write made right before closing did not leave the device until it synced again. In Flutter, `close()` also does not end an `await for` loop over an observer's `changes` stream, `cancel()` no longer does anything once Ditto is closed, and `close()` resets `DittoLogger.customLogCallback` for the whole process.
 
 **Best-practices guide:** Resource Cleanup and Shutdown, Closing Ditto in Flutter, Closing Ditto in JavaScript, Closing Ditto in Kotlin, Closing Ditto in Swift
 
@@ -135,8 +134,7 @@ SELECT * FROM orders WHERE customerId = 'x' OR '1' = '1'
 
 **What this means:** To match any value in a list, pass the list as an array parameter without parentheses: `WHERE status IN :statuses`. To test whether an array field contains a value, use `:tag IN tags` or `array_contains(tags, :tag)`.
 - Do not write `IN (:statuses)`: the parentheses wrap the array in a one-element list, so nothing matches
-- Do not filter with `ANY` or `EVERY ... SATISFIES ... END` over a parameter or literal array in `WHERE`. For example, `ANY s IN :statuses SATISFIES s = status END` returns no rows in SDK 5.1.0 and 5.2.0; use `status IN :statuses` instead
-- Do not pass a single value where the statement expects an array: in our testing with SDK 5.1.0 and 5.2.0, `status IN :statuses` with a string instead of a list matched nothing
+- Do not pass a single value where the statement expects an array: in our testing, `status IN :statuses` with a string instead of a list matched nothing
 
 **Why this matters:** These mistakes return an empty result without an error, so the bug looks like missing data. `status IN :statuses` can also use an index on `status`.
 
@@ -199,13 +197,13 @@ INSERT INTO orders DOCUMENTS ({'_id': 'order-1', 'status': 'open'})
 
 **Best-practices guide:** Working with Query Results, Query results in Flutter, Query results in JavaScript, Query results in Kotlin, Query results in Swift
 
-### ☐ Use RETURNING to read what a write changed (SDK 5.1+)
+### ☐ Use RETURNING to read what a write changed
 
 **What this means:** Add `RETURNING` to an `INSERT`, `UPDATE`, `DELETE`, or `EVICT` statement to get the affected documents in its `items`. An `UPDATE` returns the documents after the change; `DELETE` and `EVICT` return them as they were before removal. Aggregates such as `RETURNING COUNT(*) AS removed` are allowed.
 
 **Why this matters:** It replaces the "write, then query again" pattern, so the values you read are exactly the ones you wrote. For `DELETE`, you get the removed content from the same atomic statement. The commit ID and the mutated document IDs are populated as usual. Still, treat `items` as the result: when you need the IDs, include `_id` in the `RETURNING` list instead of relying on the mutated document IDs.
 
-**Best-practices guide:** RETURNING (SDK 5.1+)
+**Best-practices guide:** RETURNING
 
 **Code Example**:
 
@@ -237,7 +235,7 @@ RETURNING _id, status, shippedAt
 
 **What this means:** Write only the fields that changed, with `UPDATE ... SET`. When a user edits a document, write only the fields that the user changed. Do not read a document, change it in app code, and write the whole document back with `ON ID CONFLICT DO UPDATE`. For upserts and re-imports of data that another system owns, use `ON ID CONFLICT DO UPDATE_LOCAL_DIFF`. It skips fields whose values are unchanged, but it does not protect you from a stale in-memory copy: any old value that differs from the stored one is written back.
 
-**Why this matters:** A whole-document rewrite can undo another device's edit. Ditto syncs changes field by field, so every field you write takes part in the merge, and an unchanged value written by this device can win against a real concurrent change from another device. Rewriting every field also makes each change larger. Even an `UPDATE` that writes the value that is already stored counts as a mutation and can trigger observers. In our testing with SDK 5.1.0 and 5.2.0, writing a field again with the value it already had replaced another device's earlier offline edit of that field.
+**Why this matters:** A whole-document rewrite can undo another device's edit. Ditto syncs changes field by field, so every field you write takes part in the merge, and an unchanged value written by this device can win against a real concurrent change from another device. Rewriting every field also makes each change larger. Even an `UPDATE` that writes the value that is already stored counts as a mutation and can trigger observers. In our testing, writing a field again with the value it already had replaced another device's earlier offline edit of that field.
 
 **Best-practices guide:** Prefer field-level updates over whole-document rewrites, ON ID CONFLICT
 
@@ -260,7 +258,7 @@ WHERE _id = :id AND coalesce(status, :none) != :status
 
 **What this means:** Store line items, participants, or checklist entries as a map keyed by a stable ID (`{"items": {"<itemId>": {...}}}`), and keep any display order in a field such as `position`. When the user moves an entry, write only that entry's `position`, with a value between its new neighbors. Use arrays only for lists that one device owns or that are replaced as a whole. To add or update one entry from code, upsert a partial document with `ON ID CONFLICT DO UPDATE_LOCAL_DIFF`.
 
-**Why this matters:** An array is a single register: when two devices change the same array concurrently, one version wins and the other change disappears without an error. Map entries merge independently, so concurrent additions and edits to different entries are all kept. In our testing with SDK 5.1.0 and 5.2.0, removing an entry with `UNSET` did not win over a concurrent edit of the same entry, and a partial entry remained. If one device may remove an entry while another edits it, mark the entry as removed instead (`` SET items.`<id>`.removed = true ``), and make readers skip entries whose required fields are missing or `null`. Renumbering every entry discards a reorder that another device makes at the same time (SDK 5.1.0 and 5.2.0).
+**Why this matters:** An array is a single register: when two devices change the same array concurrently, one version wins and the other change disappears without an error. Map entries merge independently, so concurrent additions and edits to different entries are all kept. In our testing, removing an entry with `UNSET` did not win over a concurrent edit of the same entry, and a partial entry remained. If one device may remove an entry while another edits it, mark the entry as removed instead (`` SET items.`<id>`.removed = true ``), and make readers skip entries whose required fields are missing or `null`. Renumbering every entry discards a reorder that another device makes at the same time.
 
 **Best-practices guide:** Arrays and Maps
 
@@ -278,7 +276,7 @@ INSERT INTO orders DOCUMENTS (:patch) ON ID CONFLICT DO UPDATE_LOCAL_DIFF
 
 **What this means:** With the default settings, an object is a CRDT map. `SET obj = {...}` and `ON ID CONFLICT DO UPDATE` merge the new keys into the existing object: keys you leave out remain, and `SET obj = {}` changes nothing. Update nested fields individually (`SET address.city = :city`) and remove keys with `UNSET address.zip`. To replace an object as a whole, run `UNSET` and then `SET` in one transaction, or declare the field as `REGISTER`. Only a `REGISTER` guarantees that concurrent edits never mix two versions.
 
-**Why this matters:** Code that expects an assignment to replace an object leaves stale keys behind. Maps are add-wins so that offline edits from many devices merge without data loss; the trade-off is that removals must be explicit. A key that another device adds while you remove or replace the object stays, with the value `null` (SDK 5.1.0 and 5.2.0), so code that reads such objects must handle `null` values.
+**Why this matters:** Code that expects an assignment to replace an object leaves stale keys behind. Maps are add-wins so that offline edits from many devices merge without data loss; the trade-off is that removals must be explicit. A key that another device adds while you remove or replace the object stays, with the value `null`, so code that reads such objects must handle `null` values.
 
 **Best-practices guide:** Assigning an object merges it, CRDT Types and Merge Behavior, Transactions in Flutter, Transactions in JavaScript, Transactions in Kotlin, Transactions in Swift
 
@@ -300,7 +298,7 @@ UPDATE customers SET address = :address WHERE _id = :id
 - Do not use counters for unique sequence numbers or for balances that must never go below zero
 - Do not use counters for values you can compute with `COUNT(*)`
 
-**Why this matters:** When two devices run `SET stock = stock - 1` concurrently, one of the decrements is lost, even while both are online: in our testing with SDK 5.1.0 and 5.2.0, six connected devices that each added 1 a hundred times kept only 101 to 129 of 600 increments. Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only CRDT types that add concurrent changes together. An undeclared `INSERT` stores the initial value as a register, so a later increment starts a separate counter at 0. A `RESTART` discards every increment that the restarting device has not received yet, including increments that other devices make later while offline (SDK 5.1.0 and 5.2.0). An upsert or a plain `INSERT` that writes a counter value restarts the counter in the same way.
+**Why this matters:** When two devices run `SET stock = stock - 1` concurrently, one of the decrements is lost, even while both are online: in our testing, six connected devices that each added 1 a hundred times kept only 101 to 129 of 600 increments. Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only CRDT types that add concurrent changes together. An undeclared `INSERT` stores the initial value as a register, so a later increment starts a separate counter at 0. A `RESTART` discards every increment that the restarting device has not received yet, including increments that other devices make later while offline. An upsert or a plain `INSERT` that writes a counter value restarts the counter in the same way.
 
 **Best-practices guide:** Counters, Writing documents that contain counters
 
@@ -337,9 +335,9 @@ INSERT INTO orders DOCUMENTS (:order)
 
 ### ☐ Keep documents well below 256 KiB
 
-**What this means:** Ditto logs a warning for documents above 256 KiB (soft limit) and rejects `INSERT` and `UPDATE` statements that would make a document larger than 5 MiB (hard limit). Store binary content as attachments, move data that grows without bound (history, readings, comments) into its own collection, and leave both limits at their defaults. On SDK 5.2+, include `system:sync_degradations` in your diagnostics.
+**What this means:** Ditto logs a warning for documents above 256 KiB (soft limit) and rejects `INSERT` and `UPDATE` statements that would make a document larger than 5 MiB (hard limit). Store binary content as attachments, move data that grows without bound (history, readings, comments) into its own collection, and leave both limits at their defaults. Include `system:sync_degradations` in your diagnostics.
 
-**Why this matters:** Large documents cost storage and memory on every device, make merges more expensive, and slow down initial replication: over Bluetooth LE, a 256 KiB document takes more than 10 seconds to replicate the first time. A write that exceeds the hard limit fails with the SDK's error, whose message contains `exceeds limit of ... bytes`; handle it at the call site that may produce it. The limit is checked only for local writes, so offline additions on two devices can merge into a document above it. After that, every `UPDATE` of the document fails on every device (SDK 5.1.0). A device on 5.2.0 instead drops a change that would push a document over its hard limit and lists the document in `system:sync_degradations`. In our testing, the devices then kept different versions of the document without any error, and updates of it stopped in both directions. Evicting it on one device brought back the other device's version and discarded the evicting device's own changes, so evict on the device whose changes you can afford to lose. To bring an oversized document back under the limits, move large values to attachments or a separate collection and remove them from the document with `UNSET`.
+**Why this matters:** Large documents cost storage and memory on every device, make merges more expensive, and slow down initial replication: over Bluetooth LE, a 256 KiB document takes more than 10 seconds to replicate the first time. A write that exceeds the hard limit fails with the SDK's error, whose message contains `exceeds limit of ... bytes`; handle it at the call site that may produce it. Offline additions on two devices can also merge into a document above the limit. A device drops a change that would push a document over its hard limit and lists the document in `system:sync_degradations`. In our testing, the devices then kept different versions of the document without any error, and updates of it stopped in both directions. Evicting it on one device brought back the other device's version and discarded the evicting device's own changes, so evict on the device whose changes you can afford to lose. To bring an oversized document back under the limits, move large values to attachments or a separate collection and remove them from the document with `UNSET`.
 
 **Best-practices guide:** Document Size Limits, Executing DQL in Flutter, Executing DQL in JavaScript, Executing DQL in Kotlin, Executing DQL in Swift
 
@@ -371,7 +369,7 @@ INSERT INTO orders DOCUMENTS (:order)
 
 **What this means:** Use stored timestamps only as approximate information for display, filtering, and retention. Where the order of writes matters, model the data so that the merge cannot go wrong: use a counter, a map keyed by ID, or an audit log from which you derive the current state. Expect small negative durations between timestamps written by different devices.
 
-**Why this matters:** If you compare your own timestamps at read time, the device with the fastest clock wins. Device clocks drift: Android devices can deviate by several seconds, and manually set clocks by much more. Ditto itself resolves concurrent register writes with its own Hybrid Logical Clock, independently of your fields, but that clock follows device clocks too: in our testing with SDK 5.1.0 and 5.2.0, a device whose clock was 5 seconds fast won over a write made 2 seconds later, and every device that synced with a device whose clock was ahead also wrote later timestamps.
+**Why this matters:** If you compare your own timestamps at read time, the device with the fastest clock wins. Device clocks drift: Android devices can deviate by several seconds, and manually set clocks by much more. Ditto itself resolves concurrent register writes with its own Hybrid Logical Clock, independently of your fields, but that clock follows device clocks too: in our testing, a device whose clock was 5 seconds fast won over a write made 2 seconds later, and every device that synced with a device whose clock was ahead also wrote later timestamps.
 
 **Best-practices guide:** Clock drift
 
@@ -388,7 +386,7 @@ INSERT INTO orders DOCUMENTS (:order)
 
 ### ☐ Choose between embedding and separate collections deliberately
 
-**What this means:** Embed sub-entities that belong to one parent and are read and written with it, as a map keyed by ID. Use a separate collection when the data has different permissions, is shared by many parents, is accessed on its own, or grows without bound, and read the collections together with `JOIN` (SDK 5.1+). Copy a value from another document only when it is a snapshot or a subscription filter key.
+**What this means:** Embed sub-entities that belong to one parent and are read and written with it, as a map keyed by ID. Use a separate collection when the data has different permissions, is shared by many parents, is accessed on its own, or grows without bound, and read the collections together with `JOIN`. Copy a value from another document only when it is a snapshot or a subscription filter key.
 
 **Why this matters:** An embedded write is atomic and syncs as one unit. A separate collection is a separate sync unit: it needs its own subscription and an index on the join key. Concurrent edits alone are not a reason to split, because map entries merge independently.
 
@@ -398,7 +396,7 @@ INSERT INTO orders DOCUMENTS (:order)
 
 **What this means:** Insert default settings or built-in categories with `INSERT INTO c INITIAL DOCUMENTS (:doc)`, using fixed, well-known `_id` values and identical content in every app version. Running it on every launch is safe: existing documents, including edited ones, are kept. Use a regular `INSERT` with a new UUID for data that only one device creates.
 
-**Why this matters:** A regular `INSERT` of shared defaults fails with an ID conflict on the second run, and `ON ID CONFLICT DO UPDATE` overwrites users' edits. Seeding an ID that was deleted leaves a document with `null` fields in two cases: when the seed content differs from the original `INITIAL` insert, and when the deleted document was originally created with a regular `INSERT`. So if the seed content may change in a later app version, let users remove seed documents with a soft delete (such as an `isArchived` flag). In our testing with SDK 5.1.0 and 5.2.0, different seeds for the same `_id` merged field by field: a key removed in a new app version came back from devices that still ran the old version. Initial documents sync like any other document.
+**Why this matters:** A regular `INSERT` of shared defaults fails with an ID conflict on the second run, and `ON ID CONFLICT DO UPDATE` overwrites users' edits. Seeding an ID that was deleted leaves a document with `null` fields in two cases: when the seed content differs from the original `INITIAL` insert, and when the deleted document was originally created with a regular `INSERT`. So if the seed content may change in a later app version, let users remove seed documents with a soft delete (such as an `isArchived` flag). In our testing, different seeds for the same `_id` merged field by field: a key removed in a new app version came back from devices that still ran the old version. Initial documents sync like any other document.
 
 **Best-practices guide:** Default Data with INITIAL Documents
 
@@ -415,7 +413,7 @@ INSERT INTO categories INITIAL DOCUMENTS (:categories)
 
 **What this means:** Add new fields, and read them with a default value when an older document lacks them. Instead of changing a field's meaning, unit, or type, add a new field (for example `weightKg` next to `weight` in pounds); because it replaces the old field, it is breaking too: keep writing and reading the old field while any deployed version still uses it. Before each release, decide for every change to stored data whether it is additive or breaking. Renaming, removing, or retyping a field, changing a CRDT type, adding a value that older versions cannot read, treat as another value, or overwrite, or that changes which documents they count, to an enumerated field such as `status`, adding a field that replaces an old one, changing a collection name, and adding a flag that changes which documents count (such as soft delete) are breaking, and so is a new `_id` shape where older versions filter, subscribe, check permissions, or parse by `_id` fields. This includes fixes from this checklist, such as an array that becomes a map. For breaking changes, version the data (a schema version in a composite `_id`, or a new collection per version). Ship an app version that reads both formats before one that writes the new format. Only an app that has not been released, or a sample or demo, that shares its database with no released app and whose devices and Ditto Server start from an empty store, can change its schema in place.
 
-**Why this matters:** Devices run different app versions for weeks or months, so old and new formats coexist. Changing the CRDT type of a field (for example, from REGISTER to MAP) leaves the old and the new value under the same key, so app versions that declare the field differently read different values; according to Ditto's documentation, an index on such a field can also return wrong results. Backfilling old documents does not work either: devices that are offline during the backfill bring the old documents back. Renaming a field in place loses what old versions write: in our testing with SDK 5.1.0 and 5.2.0, an offline old version's edit of the old field either disappeared or never reached the new version.
+**Why this matters:** Devices run different app versions for weeks or months, so old and new formats coexist. Changing the CRDT type of a field (for example, from REGISTER to MAP) leaves the old and the new value under the same key, so app versions that declare the field differently read different values; according to Ditto's documentation, an index on such a field can also return wrong results. Backfilling old documents does not work either: devices that are offline during the backfill bring the old documents back. Renaming a field in place loses what old versions write: in our testing, an offline old version's edit of the old field either disappeared or never reached the new version.
 
 **Best-practices guide:** Schema Evolution
 
@@ -425,9 +423,9 @@ INSERT INTO categories INITIAL DOCUMENTS (:categories)
 
 ### ☐ Keep DQL_STRICT_MODE at its default (false) unless you need it
 
-**What this means:** `DQL_STRICT_MODE` defaults to `false`: objects are inferred as maps, and MAP, COUNTER, and ATTACHMENT fields are inferred from the value or operation. Choose `true` only when almost every object needs whole-object replacement and you are prepared to declare every MAP, COUNTER, and ATTACHMENT field in every statement. If you opt in, set it in the system parameters of `DittoConfig` on every open (SDK 5.2+), and use the same value on every peer.
+**What this means:** `DQL_STRICT_MODE` defaults to `false`: objects are inferred as maps, and MAP, COUNTER, and ATTACHMENT fields are inferred from the value or operation. Choose `true` only when almost every object needs whole-object replacement and you are prepared to declare every MAP, COUNTER, and ATTACHMENT field in every statement. If you opt in, set it in the system parameters of `DittoConfig` on every open, and use the same value on every peer.
 
-**Why this matters:** With strict mode enabled, undeclared objects become registers and nested updates fail. Fields stored as MAP, COUNTER, or ATTACHMENT are invisible to `SELECT` and `WHERE` unless the statement declares them, and the query planner of SDK 5.1.0 and 5.2.0 does not use secondary indexes. Each peer interprets synced data with its own setting, so mixed settings across peers make data look missing.
+**Why this matters:** With strict mode enabled, undeclared objects become registers and nested updates fail. Fields stored as MAP, COUNTER, or ATTACHMENT are invisible to `SELECT` and `WHERE` unless the statement declares them, and the query planner does not use secondary indexes. Each peer interprets synced data with its own setting, so mixed settings across peers make data look missing.
 
 **Best-practices guide:** Strict Mode
 
@@ -454,7 +452,7 @@ WHERE _id = :id
 
 **What this means:** Keep the `REGISTER`, `COUNTER`, and `ATTACHMENT` declarations of a field identical in every `INSERT`, `UPDATE`, and `SELECT` that touches it, and keep these statements in one place, such as a repository class. Never write a counter field with `SET`. Instead of changing a field's CRDT type, introduce a new field.
 
-**Why this matters:** When statements disagree, a field holds several CRDT values at once, and each statement sees a different one. An undeclared `INSERT` of 10 followed by `INCREMENT BY 1` yields 1, not 11, which looks like data loss even on a single device. In our testing with SDK 5.1.0 and 5.2.0, after another device updated a `REGISTER` field with a `MAP` declaration, a `SELECT` that declared `REGISTER` kept returning the old value.
+**Why this matters:** When statements disagree, a field holds several CRDT values at once, and each statement sees a different one. An undeclared `INSERT` of 10 followed by `INCREMENT BY 1` yields 1, not 11, which looks like data loss even on a single device. In our testing, after another device updated a `REGISTER` field with a `MAP` declaration, a `SELECT` that declared `REGISTER` kept returning the old value.
 
 **Best-practices guide:** Keep type declarations consistent
 
@@ -474,7 +472,7 @@ WHERE _id = :id
 
 **What this means:** Write every subscription as `SELECT * FROM <collection> [WHERE ...]`, with values passed as parameters. A subscription selects whole documents from one collection. Registration rejects projections, aggregates, `DISTINCT`, `GROUP BY`, `JOIN`, and `USE IDS`. It also rejects `LIMIT` and `ORDER BY` while `DQL_RESTRICT_SUBSCRIPTIONS` keeps its default value, `true`. Keep that default, and sort and limit in local queries instead. Do not use `clock()` in a subscription; pass a time boundary as a parameter. `WHERE` follows the rules of a local query, so a subscription filtered with `!=` or `NOT IN` does not receive documents in which the field is missing or `null`; add `OR field IS MISSING` when older documents may lack it.
 
-**Why this matters:** Subscriptions always sync whole documents. A subscription with `LIMIT` degrades sync performance: it is stateful, so the sync engine must re-evaluate it whenever a document crosses the limit boundary. A stable subscription plus a local `ORDER BY ... LIMIT` query gives the same UI without that cost. `LIMIT` also bounds only the initial download (SDK 5.1.0 and 5.2.0); after that, every matching new or changed document is synced, inside the window or not. In our testing with SDK 5.1.0 and 5.2.0, a document that stopped matching a filter stayed on the device as a frozen copy: later edits, and even its deletion, no longer arrived. Each sending device evaluates `clock()` with its own clock, only when a document is written or a new subscription arrives, so documents that enter the window as time passes are not sent.
+**Why this matters:** Subscriptions always sync whole documents. A subscription with `LIMIT` degrades sync performance: it is stateful, so the sync engine must re-evaluate it whenever a document crosses the limit boundary. A stable subscription plus a local `ORDER BY ... LIMIT` query gives the same UI without that cost. `LIMIT` also bounds only the initial download; after that, every matching new or changed document is synced, inside the window or not. In our testing, a document that stopped matching a filter stayed on the device as a frozen copy: later edits, and even its deletion, no longer arrived. Each sending device evaluates `clock()` with its own clock, only when a document is written or a new subscription arrives, so documents that enter the window as time passes are not sent.
 
 **Best-practices guide:** Subscription Rules
 
@@ -492,9 +490,9 @@ SELECT * FROM orders WHERE storeId = :storeId ORDER BY createdAt DESC LIMIT 50
 
 ### ☐ Own subscriptions in a long-lived service, not in UI components
 
-**What this means:** Register a subscription when its data becomes relevant, such as at app start, at login, or when the user enters a store, and register it again every time you open Ditto: subscriptions are not persisted. Keep a reference to each subscription in an app-level or feature-level service, and release it (`cancel()`, or `close()` in Kotlin) on logout, when the user leaves the workspace, or when you register a replacement. Never register subscriptions in code that renders the UI or on every screen visit. Use `ditto.sync.subscriptions` only for debugging, and read only each subscription's query string and whether it is cancelled. In Flutter (SDK 5.1.0 and 5.2.0), reading the arguments of a listed subscription that was registered without arguments ends the app or throws an error.
+**What this means:** Register a subscription when its data becomes relevant, such as at app start, at login, or when the user enters a store, and register it again every time you open Ditto: subscriptions are not persisted. Keep a reference to each subscription in an app-level or feature-level service, and release it (`cancel()`, or `close()` in Kotlin) on logout, when the user leaves the workspace, or when you register a replacement. Never register subscriptions in code that renders the UI or on every screen visit. Use `ditto.sync.subscriptions` only for debugging, and read only each subscription's query string and whether it is cancelled. In Flutter, reading the arguments of a listed subscription that was registered without arguments ends the app or throws an error.
 
-**Why this matters:** A subscription registered in code that renders the UI adds a new mesh-wide subscription on every render, because subscriptions stay active until they are released or Ditto is closed. Do not rely on garbage collection to release them. In our testing with SDK 5.1.0 and 5.2.0, a device that opened Ditto again without registering its subscriptions received nothing from other devices, without an error. Each new registration also makes the peer that holds the data read the whole collection again for all of the device's subscriptions, so register the long-lived set together, before sync starts where possible: that cost about a sixth of registering the same subscriptions one at a time.
+**Why this matters:** A subscription registered in code that renders the UI adds a new mesh-wide subscription on every render, because subscriptions stay active until they are released or Ditto is closed. Do not rely on garbage collection to release them. In our testing, a device that opened Ditto again without registering its subscriptions received nothing from other devices, without an error. Each new registration also makes the peer that holds the data read the whole collection again for all of the device's subscriptions, so register the long-lived set together, before sync starts where possible: that cost about a sixth of registering the same subscriptions one at a time.
 
 **Best-practices guide:** Subscription Lifecycle, Subscriptions in Flutter, Subscriptions in JavaScript, Subscriptions in Kotlin, Subscriptions in Swift
 
@@ -508,23 +506,23 @@ SELECT * FROM orders WHERE storeId = :storeId ORDER BY createdAt DESC LIMIT 50
 
 ### ☐ Scope subscriptions by stable partition keys
 
-**What this means:** Filter subscriptions by fields that partition your data and never change during a document's lifetime, such as `storeId`, `tenantId`, or `region`, and keep the predicates simple. Give devices in the same role the same subscriptions, and give relay or hub devices at least everything that the devices behind them need. Subscribe to an entire collection only when it holds small reference data.
+**What this means:** Filter subscriptions by fields that partition your data and never change during a document's lifetime, such as `storeId`, `tenantId`, or `region`, and keep the predicates simple. Give devices in the same role the same subscriptions, and give relay or hub devices at least everything that the devices behind them need. Subscribe to an entire collection only when it holds small reference data. Give small, urgent collections High priority and large ones that nobody waits for Bulk, and use one priority for collections that are written together in a transaction.
 
-**Why this matters:** Unfiltered subscriptions on large collections cost storage, bandwidth, and battery on every device. Filters on fields that change (`status`, `assignee`) leave devices without data, and so do relay devices that subscribe to less than the devices behind them need: a device can relay only documents that it stores itself. When many devices reconnect at once with changes made offline, each device that subscribes to everything receives everyone else's changes, so the time until all devices agree grows faster than their number (SDK 5.1.0 and 5.2.0).
+**Why this matters:** Unfiltered subscriptions on large collections cost storage, bandwidth, and battery on every device. Filters on fields that change (`status`, `assignee`) leave devices without data, and so do relay devices that subscribe to less than the devices behind them need: a device can relay only documents that it stores itself. When many devices reconnect at once with changes made offline, each device that subscribes to everything receives everyone else's changes, so the time until all devices agree grows faster than their number. A priority decides which data a peer sends first; a transfer that is already running still finishes first, and a stream of High changes that never pauses keeps Bulk data from arriving at all.
 
-**Best-practices guide:** Scope subscriptions to what the device needs, Multi-hop relay
+**Best-practices guide:** Scope subscriptions to what the device needs, Subscription priority, Multi-hop relay
 
 ### ☐ Subscribe to every collection that a JOIN reads
 
-**What this means:** `JOIN` (SDK 5.1+) reads only documents that are already in the local store, and it is not allowed in subscriptions. Register a separate `SELECT * FROM c WHERE ...` subscription for each joined collection. If you need to filter a child collection by a key that is stored on the parent, copy that key into the child documents.
+**What this means:** `JOIN` reads only documents that are already in the local store, and it is not allowed in subscriptions. Register a separate `SELECT * FROM c WHERE ...` subscription for each joined collection. If you need to filter a child collection by a key that is stored on the parent, copy that key into the child documents.
 
 **Why this matters:** Without a subscription for every joined collection, joined rows are silently missing on devices that did not create the data. A join never pulls related documents onto a device.
 
-**Best-practices guide:** Joining Collections (SDK 5.1+)
+**Best-practices guide:** Joining Collections
 
 ### ☐ Apply sync scopes before sync starts, and do not use them for access control
 
-**What this means:** `USER_COLLECTION_SYNC_SCOPES` limits where this device sends a collection: `AllPeers`, `BigPeerOnly`, `SmallPeersOnly`, or `LocalPeerOnly`. Set it on every device that can store the collection, that is, every device that writes, subscribes to, or relays it. Set it on every open so that it is in effect before sync starts: in the system parameters of `DittoConfig` (SDK 5.2+), or on SDK 5.1 with `ALTER SYSTEM SET` after opening Ditto. List all scoped collections in one map. Each `ALTER SYSTEM SET USER_COLLECTION_SYNC_SCOPES` replaces the whole map, so a collection left out of a later statement loses its scope.
+**What this means:** `USER_COLLECTION_SYNC_SCOPES` limits where this device sends a collection: `AllPeers`, `BigPeerOnly`, `SmallPeersOnly`, or `LocalPeerOnly`. Set it on every device that can store the collection, that is, every device that writes, subscribes to, or relays it. Set it on every open so that it is in effect before sync starts: in the system parameters of `DittoConfig`. List all scoped collections in one map. Each `ALTER SYSTEM SET USER_COLLECTION_SYNC_SCOPES` replaces the whole map, so a collection left out of a later statement loses its scope.
 
 **Why this matters:** A device without the setting can send the collection to Ditto Server, because sync scopes are not persisted and the device that sends the data is the one that checks the scope. Scopes control what a device sends, not what other devices may read. Use permissions for access control.
 
@@ -534,7 +532,7 @@ SELECT * FROM orders WHERE storeId = :storeId ORDER BY createdAt DESC LIMIT 50
 
 **What this means:** To show an "uploaded" indicator, keep the commit ID of important writes and compare it with `synced_up_to_local_commit_id` in `system:data_sync_info`. Track a commit ID only when the result lists mutated document IDs. Read `system:data_sync_info` with `execute` when you need a snapshot, and give every read a deadline: treat a read that misses it like an unconfirmed write. If you observe it, use one small observer per screen, not one per list row, and update the UI only when the derived value changes. Use the presence API for connectivity indicators. While a large subscription first syncs, show that data is downloading, not a document count.
 
-**Why this matters:** Ditto is offline-first, so there is no single "synced" state to wait for. Each observer on `system:data_sync_info` re-reads the sync state of every connection, and Ditto's documentation allows it to fire every 500 ms (in our testing with SDK 5.1.0 and 5.2.0, an idle one fired 3 or 4 times in 40 seconds), so using such observers in many UI components can waste CPU and battery. In our testing with the JavaScript and Swift SDKs on SDK 5.1.0 and 5.2.0, and with the Kotlin SDK on 5.1.0, a read of `system:data_sync_info` on a device connected to another peer sometimes never returned. A statement that changed nothing still gets a commit ID (SDK 5.1.0 and 5.2.0). In our testing with SDK 5.1.0 and 5.2.0, peers confirmed such a commit only with their next sync exchange, up to about 27 seconds later, and `sync_session_status` stayed `"Connected"` for about 73 seconds after a peer stopped sync or closed Ditto. An initial sync of 20,000 documents appeared on the receiver all at once after about 2.4 seconds, so a document count stays at zero until the end.
+**Why this matters:** Ditto is offline-first, so there is no single "synced" state to wait for. Each observer on `system:data_sync_info` re-reads the sync state of every connection, and Ditto's documentation allows it to fire every 500 ms (in our testing, an idle one fired 4 times in 40 seconds), so using such observers in many UI components can waste CPU and battery. In our testing with the JavaScript and Swift SDKs, a read of `system:data_sync_info` on a device connected to another peer sometimes never returned. A statement that changed nothing still gets a commit ID. In our testing, peers confirmed such a commit only with their next sync exchange, up to about 27 seconds later, and `sync_session_status` stayed `"Connected"` for about 73 seconds after a peer stopped sync or closed Ditto. An initial sync of 20,000 documents appeared on the receiver all at once after about 2.6 seconds, so a document count stays at zero until the end.
 
 **Best-practices guide:** Monitoring Sync Status, Subscriptions in Flutter, Subscriptions in JavaScript, Subscriptions in Kotlin, Subscriptions in Swift
 
@@ -546,7 +544,7 @@ SELECT * FROM orders WHERE storeId = :storeId ORDER BY createdAt DESC LIMIT 50
 
 **What this means:** Give each observer one owner whose lifetime matches the results it shows, such as a screen, a view model, or a service. Register the observer once when its owner starts, never in code that runs on every render, and release it (`cancel()`, or `close()` in Kotlin) when the owner goes away. Your SDK's page of the guide shows where to do this in its UI code. In Flutter, register `registerObserver` without `onChange`, listen to `observer.changes` with a single `StreamSubscription` (or hand the stream to one `StreamBuilder`), and cancel both the stream subscription and the observer in `dispose()`.
 
-**Why this matters:** An observer runs its query and holds memory until you release it, and garbage collection does not release it: in our testing with all four SDKs on SDK 5.1.0 and 5.2.0, observers whose objects the app had dropped kept running, also after garbage collection. In Flutter, an observer registered with `onChange` also queues every result in its `changes` stream. If nothing listens to that stream, memory grows with every update (SDK 5.1.0 and 5.2.0). `changes` is a single-subscription stream, and cancelling the stream subscription does not cancel a `StoreObserver`. `registerObserverV2` (Experimental, SDK 5.1+) starts observing as soon as it is registered, with or without `onChange`, so listen to its `changes` stream right after registering it.
+**Why this matters:** An observer runs its query and holds memory until you release it, and garbage collection does not release it: in our testing with all four SDKs, observers whose objects the app had dropped kept running, also after garbage collection. In Flutter, an observer registered with `onChange` also queues every result in its `changes` stream. If nothing listens to that stream, memory grows with every update. `changes` is a single-subscription stream, and cancelling the stream subscription does not cancel a `StoreObserver`. `registerObserverV2` (Experimental) starts observing as soon as it is registered, with or without `onChange`, so listen to its `changes` stream right after registering it.
 
 **Best-practices guide:** Observer Lifecycle, Store Observers in Flutter, Store Observers in JavaScript, Store Observers in Kotlin, Store Observers in Swift
 
@@ -554,7 +552,7 @@ SELECT * FROM orders WHERE storeId = :storeId ORDER BY createdAt DESC LIMIT 50
 
 **What this means:** Whenever the order of results matters, add `ORDER BY` with a unique tie-breaker such as `_id`, for example `ORDER BY createdAt DESC, _id`. Identify each list row by `_id`.
 
-**Why this matters:** Without `ORDER BY`, observer results have no guaranteed order, so rows can change position on every update. Sorting by a timestamp is reliable only when every value is written with the same fixed-precision helper. Rows with equal sort keys came back in ascending `_id` order on SDK 5.1.0 and 5.2.0 in our testing, but that is not documented, and SDK 5.0 used another order. With `DESC`, documents without the sort field, then those with `null`, come first.
+**Why this matters:** Without `ORDER BY`, observer results have no guaranteed order, so rows can change position on every update. Sorting by a timestamp is reliable only when every value is written with the same fixed-precision helper. Rows with equal sort keys came back in ascending `_id` order in our testing, but that is not documented. With `DESC`, documents without the sort field, then those with `null`, come first.
 
 **Best-practices guide:** Stable ordering
 
@@ -570,7 +568,7 @@ SELECT * FROM tasks WHERE done = false ORDER BY createdAt DESC, _id
 
 ### ☐ Keep observer callbacks fast, and use backpressure for slow work
 
-**What this means:** Keep default observer callbacks short and synchronous: copy the values, map them to models, and hand them to your UI state. When an update starts slow work such as an upload, an export, or heavy aggregation, use your SDK's backpressure API (SDK 5.1+):
+**What this means:** Keep default observer callbacks short and synchronous: copy the values, map them to models, and hand them to your UI state. When an update starts slow work such as an upload, an export, or heavy aggregation, use your SDK's backpressure API:
 - Flutter: `registerObserverV2` with `await for`, or `registerObserverWithSignalNext` with `signalNext()` called in a `finally` block (both Experimental)
 - JavaScript: `registerObserverWithSignalNext`, with `signalNext()` called in a `finally` block
 - Kotlin: a suspending handler, or `collect`
@@ -578,15 +576,15 @@ SELECT * FROM tasks WHERE done = false ORDER BY createdAt DESC, _id
 
 Never write to the observed collection from its own observer without a guard. Where the observer runs on several devices, also follow the next item.
 
-**Why this matters:** Without a backpressure API, Ditto does not wait for the work that a result starts before it delivers the next result: Flutter's default `registerObserver` has no backpressure, and a JavaScript `async` handler is not awaited, so work overlaps and queues up. In our testing with the JavaScript SDK, overlapping async callbacks finished out of order and left the screen showing an older result. With backpressure, Ditto holds back updates while your code is busy and then delivers the latest state. An observer that waits for `signalNext()` stops delivering updates if it is never called. A callback that writes the same value back to the document it observes keeps triggering itself: in our testing with SDK 5.1.0 and 5.2.0, about every 35 ms without end.
+**Why this matters:** Without a backpressure API, Ditto does not wait for the work that a result starts before it delivers the next result: Flutter's default `registerObserver` has no backpressure, and a JavaScript `async` handler is not awaited, so work overlaps and queues up. In our testing with the JavaScript SDK, overlapping async callbacks finished out of order and left the screen showing an older result. With backpressure, Ditto holds back updates while your code is busy and then delivers the latest state. An observer that waits for `signalNext()` stops delivering updates if it is never called. A callback that writes the same value back to the document it observes keeps triggering itself: in our testing, about every 35 ms without end.
 
-**Best-practices guide:** Keep observer callbacks fast, Backpressure (SDK 5.1+), Backpressure in Flutter, Backpressure in JavaScript, Backpressure in Kotlin, Backpressure in Swift
+**Best-practices guide:** Keep observer callbacks fast, Backpressure, Backpressure in Flutter, Backpressure in JavaScript, Backpressure in Kotlin, Backpressure in Swift
 
 ### ☐ Write from an observer only what every device would write
 
 **What this means:** Before an observer callback writes, assume that the same callback runs on every device and also receives the other devices' writes. Write only when the write does nothing once the document is in the state it produces, and when every device computes the same value from synced documents. Store values that depend on the device, the user, the time, or the app version under a key per device, or in a document per device, and derive one value when you read. Let one device or service handle a side effect that must happen once, such as a counter increment, a notification, or a call to a server. Give documents that record a change an `_id` derived from that change, and insert them with `ON ID CONFLICT DO NOTHING`.
 
-**Why this matters:** An observer is called for changes from sync too, and its result holds the documents, not the device that changed them. In our testing with SDK 5.1.0 and 5.2.0, observers on two devices that each wrote their own value to one field kept overwriting each other about 14 times a second per device. Comparing with the stored value first, `DO UPDATE_LOCAL_DIFF`, and projecting the field did not reliably stop it. When both devices wrote the same value, each wrote once or twice and stopped. Side effects ran once on each device that reacted: two devices that handled 20 events with `UPDATE ... WHERE handled = false` both handled every event, and a counter reached 40.
+**Why this matters:** An observer is called for changes from sync too, and its result holds the documents, not the device that changed them. In our testing, observers on two devices that each wrote their own value to one field kept overwriting each other about 14 times a second per device. Comparing with the stored value first, `DO UPDATE_LOCAL_DIFF`, and projecting the field did not reliably stop it. When both devices wrote the same value, each wrote once or twice and stopped. Side effects ran once on each device that reacted: two devices that handled 20 events with `UPDATE ... WHERE handled = false` both handled every event, and a counter reached 40.
 
 **Best-practices guide:** Writing from Observers, Checks and Claims across Devices
 
@@ -594,7 +592,7 @@ Never write to the observed collection from its own observer without a guard. Wh
 
 **What this means:** Instead of observing a whole collection at the root of the screen, observe only what each region needs: a `COUNT(*)` query for a badge, and `WHERE` and `LIMIT` for a lazy list that identifies each row by `_id`. With a state-management library, let one store, provider, or view model own each observer and release it when that owner is disposed. Use the SDK's differ when you need to know which items changed.
 
-**Why this matters:** A whole-collection observer at the top of a screen renders everything again on every change, which causes dropped frames and lost scroll position or input focus. An observer delivers its full result for any change that affects its query. In our testing with SDK 5.1.0 and 5.2.0, a `SELECT *` observer fired even for writes that changed no value, while an observer that projected fields fired only when a projected value changed, and an observer of 200 documents under constant updates grew the process's memory on every callback.
+**Why this matters:** A whole-collection observer at the top of a screen renders everything again on every change, which causes dropped frames and lost scroll position or input focus. An observer delivers its full result for any change that affects its query. In our testing, a `SELECT *` observer fired even for writes that changed no value, while an observer that projected fields fired only when a projected value changed, and an observer of 200 documents under constant updates grew the process's memory on every callback.
 
 **Best-practices guide:** Partial UI Updates, Diffing Results, Partial UI updates in Flutter, Partial UI updates in JavaScript, Partial UI updates in Kotlin, Partial UI updates in Swift
 
@@ -606,7 +604,7 @@ Never write to the observed collection from its own observer without a guard. Wh
 
 **What this means:** Use `ditto.store.transaction` for changes that span several documents, such as closing an order and creating its invoice, for read-check-write sequences, and for consistent reads across several queries (`isReadOnly`). Give every transaction a `hint`. To roll back, throw or return the SDK's rollback value: `TransactionCompletionAction.rollback` in Flutter, `'rollback'` in JavaScript, `DittoTransaction.Result.Rollback` in Kotlin, or `.rollback` in Swift. In Kotlin, the callback must return `DittoTransaction.Result.Commit(value)` to commit. Catching a statement error inside the callback does not roll the transaction back.
 
-**Why this matters:** If you catch an error and continue, the remaining changes are committed unless you roll back. The `hint` appears in log messages about long-running transactions, so you can tell which code started them. A single statement is already atomic, so wrapping it in a transaction adds nothing. Other devices receive a transaction at once only when every device on the path subscribes to all of its documents: in our testing with SDK 5.1.0 and 5.2.0, a receiver whose faster path was a relay that subscribed only to the orders showed orders without their items for up to about 0.7 seconds. Changes written in separate statements arrived in the order written, but that order is not documented.
+**Why this matters:** If you catch an error and continue, the remaining changes are committed unless you roll back. The `hint` appears in log messages about long-running transactions, so you can tell which code started them. A single statement is already atomic, so wrapping it in a transaction adds nothing. Other devices receive a transaction at once only when every device on the path subscribes to all of its documents: in our testing, a receiver whose faster path was a relay that subscribed only to the orders showed orders without their items for up to about 0.7 seconds. Changes written in separate statements arrived in the order written, but that order is not documented.
 
 **Best-practices guide:** Using store.transaction, Transactions in Flutter, Transactions in JavaScript, Transactions in Kotlin, Transactions in Swift
 
@@ -630,15 +628,15 @@ UPDATE orders SET status = :status, invoiceId = :invoiceId WHERE _id = :id
 
 **What this means:** Inside the callback, run every statement through the transaction object passed in (its `execute`), and await each one before the callback returns: in our testing with the JavaScript SDK, a statement that was not awaited was not applied. Never call `ditto.store.execute` there, never start a read-write transaction inside another one, and never keep the transaction object after the callback returns.
 
-**Why this matters:** Calling `ditto.store.execute` inside a transaction never works, and what happens differs by SDK: Flutter throws a `DittoException`, and in our testing with the JavaScript, Kotlin, and Swift SDKs (5.1.0 and 5.2.0, and JavaScript also 5.0.3), a write through it never completed, without an error. Only one read-write transaction runs at a time, so a nested one waits forever for the outer one to finish.
+**Why this matters:** Calling `ditto.store.execute` inside a transaction never works, and what happens differs by SDK: Flutter throws a `DittoException`, and in our testing with the JavaScript, Kotlin, and Swift SDKs, a write through it never completed, without an error. Only one read-write transaction runs at a time, so a nested one waits forever for the outer one to finish.
 
 **Best-practices guide:** Transaction Rules, Transactions in Flutter, Transactions in JavaScript, Transactions in Kotlin, Transactions in Swift
 
 ### ☐ Keep transactions short and do I/O outside them
 
-**What this means:** A transaction should only read, decide, write, and return. Prepare network responses, files, user input, and attachments (`newAttachment`) before the transaction starts, and never make network calls, show dialogs, or wait for timers inside it. Do not start many writes in parallel while a transaction is open. Track pending transactions and await them before you close Ditto.
+**What this means:** A transaction should only read, decide, write, and return. Prepare network responses, files, user input, and attachments (`newAttachment`) before the transaction starts, and never make network calls, show dialogs, or wait for timers inside it. Give each transaction a `hint`, and await pending transactions before you close Ditto.
 
-**Why this matters:** While a read-write transaction runs, every other read-write transaction and plain write waits. Once a transaction has run for 10 seconds, Ditto logs a message about it every 5 seconds, starting at debug level and escalating to higher levels: in our testing with SDK 5.1.0 and 5.2.0, info from 20 seconds, warning from 35 seconds, and error from 60 seconds. Writes that wait behind a transaction can each hold a thread: in our testing with SDK 5.1.0 and 5.2.0, 64 such writes on Kotlin's `Dispatchers.IO`, or 14 in Swift on a Mac with 14 cores, left no thread for the transaction to resume, and the app stopped. In Flutter, `close()` while a transaction was open stopped the isolate. While a read-write transaction is open, even one that only reads, changes from other devices do not reach the store either: in our testing with SDK 5.1.0 and 5.2.0, they arrived only when it ended. Mark transactions that only read with `isReadOnly`.
+**Why this matters:** While a read-write transaction runs, every other read-write transaction and plain write waits. Once a write has waited for 30 seconds, Ditto logs a warning that names the `hint` of the transaction that blocks it; a long transaction that nothing waits for is not logged by default. While a read-write transaction is open, even one that only reads, changes from other devices do not reach the store either: in our testing, they arrived only when it ended. Mark transactions that only read with `isReadOnly`.
 
 **Best-practices guide:** Transaction Rules, Concurrency and Duration, Transactions in Flutter, Transactions in JavaScript, Transactions in Kotlin, Transactions in Swift
 
@@ -701,7 +699,7 @@ ORDER BY createdAt DESC
 
 Subscribing to active documents only is acceptable when every device syncs directly with Ditto Server and evicts flagged documents itself.
 
-**Why this matters:** In our testing with SDK 5.1.0 and 5.2.0, a device whose subscription excluded flagged documents still received the flag and a later restore for documents it already held. It did not store flagged documents that it did not already hold, so it could not pass the flag on to a device that had missed it, and a `DELETE` of a flagged document did not reach it. Subscriptions also do not change local results: cancelling or narrowing one never deletes local data, and its filter does not hide local documents. Every local query and observer must therefore filter out flagged documents itself.
+**Why this matters:** In our testing, a device whose subscription excluded flagged documents still received the flag and a later restore for documents it already held. It did not store flagged documents that it did not already hold, so it could not pass the flag on to a device that had missed it, and a `DELETE` of a flagged document did not reach it. Subscriptions also do not change local results: cancelling or narrowing one never deletes local data, and its filter does not hide local documents. Every local query and observer must therefore filter out flagged documents itself.
 
 **Best-practices guide:** Soft delete, subscriptions, and cleanup
 
@@ -709,17 +707,17 @@ Subscribing to active documents only is acceptable when every device syncs direc
 
 **What this means:** Use `DELETE` only when both of these hold: no other device updates the same document concurrently, and every device connects within the tombstone TTL (`TOMBSTONE_TTL_HOURS`, 7 days by default on Small Peers). If you raise `TOMBSTONE_TTL_HOURS`, keep it at or below the Ditto Server tombstone TTL, and set it on every open. Make the UI tolerate documents with `null` or missing fields.
 
-**Why this matters:** When a deletion merges with a concurrent update, the result is a husk document: the document is not deleted, even when the `DELETE` is the later write. The updated fields keep their values (or become `null` if the deletion was later), and all other fields become missing (SDK 5.1.0 and 5.2.0). A device that stays offline longer than the TTL can resurrect deleted data (zombie data). A Small Peer tombstone TTL above the Ditto Server tombstone TTL makes tombstones sync back to the server again and again.
+**Why this matters:** When a deletion merges with a concurrent update, the result is a husk document: the document is not deleted, even when the `DELETE` is the later write. The updated fields keep their values (or become `null` if the deletion was later), and all other fields become missing. A device that stays offline longer than the TTL can resurrect deleted data (zombie data). A Small Peer tombstone TTL above the Ditto Server tombstone TTL makes tombstones sync back to the server again and again.
 
 **Best-practices guide:** Husk documents, Tombstone TTL and reaping
 
 ### ☐ Target deletions and evictions with WHERE _id IN :ids
 
-**What this means:** Remove specific documents with `WHERE _id = :id` or `WHERE _id IN :ids`; both are planned as an ID scan and work on every SDK 5.x release. While any device still runs SDK 5.1.0, do not write `DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate, that is, without a `WHERE` clause or with `WHERE true`. Split long lists into chunks of about 1,000 IDs: in our testing with SDK 5.1.0 and 5.2.0, `WHERE _id IN :ids` with 10,000 IDs took about 0.7 seconds.
+**What this means:** Remove specific documents with `WHERE _id = :id` or `WHERE _id IN :ids`; both are planned as an ID scan. For a list of more than about 1,000 IDs, use `USE IDS LIST :ids`, or split the list into chunks of 1,000.
 
-**Why this matters:** In SDK 5.1.0, such a statement completes without an error but removes nothing; SDK 5.2.0 removes the listed documents. The `WHERE _id` form behaves the same on every release; with more than about 1,000 IDs it gets slower, so delete in chunks of 1,000.
+**Why this matters:** A statement by ID touches only the documents it names, and it does not scan the collection. With `WHERE _id IN`, each document is compared with the whole list, so long lists get slow: in our testing, 10,000 IDs took about 0.7 seconds with `WHERE` and less than 0.1 seconds with `USE IDS LIST`.
 
-**Best-practices guide:** DELETE and Tombstones, Known Issues in SDK 5.1.0
+**Best-practices guide:** DELETE and Tombstones, USE IDS
 
 **Code Example**:
 
@@ -728,9 +726,9 @@ Subscribing to active documents only is acceptable when every device syncs direc
 -- Arguments: {"ids": ["order-1", "order-2"]}
 DELETE FROM orders WHERE _id IN :ids
 
--- ❌ BAD while any device runs SDK 5.1.0: there it completes without an
--- error but deletes nothing. SDK 5.2.0 deletes the document.
-DELETE FROM orders USE IDS 'order-1'
+-- ✅ GOOD: The same for long lists (more than about 1,000 IDs)
+-- Arguments: {"ids": ["order-1", "order-2"]}
+DELETE FROM orders USE IDS LIST :ids
 ```
 
 ### ☐ Cancel or narrow subscriptions before EVICT
@@ -757,7 +755,7 @@ EVICT FROM orders WHERE createdAt < :cutoff
 
 ### ☐ Evict on a schedule, at most about once per day
 
-**What this means:** Run eviction as a scheduled maintenance task during quiet periods, such as after hours, and never on screen changes. Split a large cleanup into batches with `LIMIT` after cancelling or narrowing every subscription that matches the documents: for example, run `EVICT ... LIMIT 1000 RETURNING COUNT(*) AS evicted` in a loop until nothing is left. If Ditto warns that post-eviction cleanup runs too often (SDK 5.1+), evict less often.
+**What this means:** Run eviction as a scheduled maintenance task during quiet periods, such as after hours, and never on screen changes. Split a large cleanup into batches with `LIMIT` after cancelling or narrowing every subscription that matches the documents: for example, run `EVICT ... LIMIT 1000 RETURNING COUNT(*) AS evicted` in a loop until nothing is left. If Ditto warns that post-eviction cleanup runs too often, evict less often.
 
 **Why this matters:** The local `EVICT` itself is fast, but each eviction triggers a resync with every connected peer, which costs network traffic and processing on those peers. Batching keeps each write transaction short but does not reduce that cost.
 
@@ -767,7 +765,7 @@ EVICT FROM orders WHERE createdAt < :cutoff
 
 **What this means:** Read storage usage and document counts from `system:system_info` with `execute`, for example from a diagnostics screen or a daily maintenance task. Use keys such as `fs_usage_total` and `collection_num_docs[...]`, and take the newest row for each key. Pair monitoring with a retention policy.
 
-**Why this matters:** The values are collected periodically, so they can lag behind recent writes. A long-lived observer on `system:system_info` fires often, even when nothing has changed: every 500 ms in SDK 5.1.0, and in our testing with SDK 5.2.0 about twice a second. Usage does not drop right after you evict: the freed space is reused by later writes, and SDK 5.2 shrinks the files only once the free space exceeds 100 MB by default.
+**Why this matters:** The values are collected periodically, so they can lag behind recent writes. A long-lived observer on `system:system_info` fires often, even when nothing has changed: in our testing, about twice a second. Usage does not drop right after you evict: the freed space is reused by later writes, and Ditto shrinks the files only once the free space exceeds 100 MB by default.
 
 **Best-practices guide:** Monitoring Storage
 
@@ -777,11 +775,11 @@ EVICT FROM orders WHERE createdAt < :cutoff
 
 ### ☐ Create indexes at startup with CREATE INDEX IF NOT EXISTS
 
-**What this means:** Create the indexes your queries need on every device, after opening Ditto and before any query or observer runs. Skip this step where the store is in memory, which does not support indexes (Flutter Web and the JavaScript SDK in browsers). `IF NOT EXISTS` checks only the index name, so to change a definition, create the index under a new name. In composite indexes (SDK 5.1+), list the equality fields first and the range or sort field last. Drop indexes that no query uses. The example below mixes `ASC` and `DESC` keys, which is correct on SDK 5.2.0; on devices that still run 5.1.0, such an index returns results in the wrong order, so use `(status, createdAt)` there.
+**What this means:** Create the indexes your queries need on every device, after opening Ditto and before any query or observer runs. Skip this step where the store is in memory, which does not support indexes (Flutter Web and the JavaScript SDK in browsers). `IF NOT EXISTS` checks only the index name, so to change a definition, create the index under a new name. In composite indexes, list the equality fields first and the range or sort field last. Drop indexes that no query uses.
 
 **Why this matters:** Indexes persist across restarts, but they are local to each device and are not synced, so every device must create its own. Creating an index on demand, right before a query, scans the whole collection at that moment. Every unused index slows down writes and takes up storage.
 
-**Best-practices guide:** Creating Indexes, Known Issues in SDK 5.1.0, App startup in Flutter, App startup in JavaScript, App startup in Kotlin, App startup in Swift
+**Best-practices guide:** Creating Indexes, App startup in Flutter, App startup in JavaScript, App startup in Kotlin, App startup in Swift
 
 **Code Example**:
 
@@ -830,11 +828,11 @@ ORDER BY c.name, o.total DESC
 
 ### ☐ Check query plans with ADVISE and EXPLAIN during development
 
-**What this means:** Prefix important queries with `ADVISE` (SDK 5.1+) to get index suggestions. Copy the suggested `CREATE INDEX IF NOT EXISTS` statements into your startup code, and confirm the new plan with `EXPLAIN`. To measure where time is spent, use `PROFILE`. Never run `ADVISE AND PROVISION` from production code. On devices that still run SDK 5.1.0, do not create a suggested index that mixes `ASC` and `DESC` keys.
+**What this means:** Prefix important queries with `ADVISE` to get index suggestions. Copy the suggested `CREATE INDEX IF NOT EXISTS` statements into your startup code, and confirm the new plan with `EXPLAIN`. To measure where time is spent, use `PROFILE`. Never run `ADVISE AND PROVISION` from production code.
 
-**Why this matters:** `ADVISE` and `EXPLAIN` only plan the statement and never execute it, so neither can measure performance. `ADVISE AND PROVISION` creates indexes as a side effect, so which indexes exist would depend on whichever queries happened to run. A plan that uses an index is not always faster: in our testing with SDK 5.1.0 and 5.2.0, an index on a two-value status alone made a query on 100,000 documents slower than no index. Measure the time after adding an index.
+**Why this matters:** `ADVISE` and `EXPLAIN` only plan the statement and never execute it, so neither can measure performance. `ADVISE AND PROVISION` creates indexes as a side effect, so which indexes exist would depend on whichever queries happened to run. A plan that uses an index is not always faster: in our testing, an index on a two-value status alone made a query on 100,000 documents slower than no index. Measure the time after adding an index.
 
-**Best-practices guide:** ADVISE (SDK 5.1+), EXPLAIN and PROFILE, Known Issues in SDK 5.1.0
+**Best-practices guide:** ADVISE, EXPLAIN and PROFILE
 
 **Code Example**:
 
@@ -854,7 +852,7 @@ EXPLAIN SELECT * FROM orders WHERE status = :status ORDER BY createdAt DESC
 - Page with `ORDER BY ... LIMIT`, count with `SELECT COUNT(*)`, and check existence with `LIMIT 1`
 - Fetch several documents with one `WHERE _id IN :ids` query, not one query per ID
 
-**Why this matters:** Every row that a `SELECT` returns is materialized in the result. Selecting only the fields you need (a projection) reduces decoding work and can enable covering scans. A `COUNT(*)` over a whole collection is answered without reading documents (SDK 5.1+). A loop of single-document queries pays the per-query cost once for every ID.
+**Why this matters:** Every row that a `SELECT` returns is materialized in the result. Selecting only the fields you need (a projection) reduces decoding work and can enable covering scans. A `COUNT(*)` over a whole collection is answered without reading documents. A loop of single-document queries pays the per-query cost once for every ID.
 
 **Best-practices guide:** Query Scope and Execution
 
@@ -870,13 +868,13 @@ SELECT * FROM orders WHERE _id = :id
 SELECT * FROM orders WHERE _id IN :ids
 ```
 
-### ☐ Surface slow DQL requests (SDK 5.1+)
+### ☐ Surface slow DQL requests
 
-**What this means:** During development, lower `DQL_SLOW_REQUEST_WARN_SECONDS` (default 60) so that slow requests are logged. Enable `DQL_REQUEST_TIMEOUT_SECONDS` (default 0, which means disabled) only after your code handles the timeout error for every query. Set both on every open, in the system parameters of `DittoConfig` (SDK 5.2+).
+**What this means:** During development, lower `DQL_SLOW_REQUEST_WARN_SECONDS` (default 60) so that slow requests are logged. Enable `DQL_REQUEST_TIMEOUT_SECONDS` (default 0, which means disabled) only after your code handles the timeout error for every query. Set both on every open, in the system parameters of `DittoConfig`.
 
 **Why this matters:** Slow queries often show up only with production-sized data. The warning includes the request details, so you can find which query to index or rewrite before users notice.
 
-**Best-practices guide:** Long-running requests (SDK 5.1+)
+**Best-practices guide:** Long-running requests
 
 ---
 
@@ -904,7 +902,7 @@ INSERT INTO COLLECTION photos (image ATTACHMENT) DOCUMENTS (:photo)
 
 **What this means:** Subscriptions sync only the attachment token. Call `ditto.store.fetchAttachment` with the token only when the content is needed, for example when the user opens a photo. Show lists with small thumbnail attachments. If the screen closes before the fetch completes, stop the fetcher.
 
-**Why this matters:** Fetching every attachment as soon as its document syncs wastes bandwidth and storage, especially over Bluetooth LE, which is much slower than Wi-Fi. A transfer also delays other changes on the same link: in our testing with SDK 5.1.0 and 5.2.0 at 20 KB/s, a 500 KB attachment held small documents for the whole 25-second transfer.
+**Why this matters:** Fetching every attachment as soon as its document syncs wastes bandwidth and storage, especially over Bluetooth LE, which is much slower than Wi-Fi. A transfer also delays other changes on the same link: in our testing at 20 KB/s, a 500 KB attachment held small documents for the whole 25-second transfer.
 
 **Best-practices guide:** Fetching Attachments, Thumbnail Pattern, Attachments in Flutter, Attachments in JavaScript, Attachments in Kotlin, Attachments in Swift
 
@@ -912,7 +910,7 @@ INSERT INTO COLLECTION photos (image ATTACHMENT) DOCUMENTS (:photo)
 
 **What this means:** While the blob is unavailable, show a placeholder built from the attachment's metadata, and give the UI a timeout and a retry. Have hub devices, or a backend connected to Ditto Server, fetch the attachments that many devices need.
 
-**Why this matters:** A device can fetch a blob only while it can reach a peer that holds the blob, and a device holds a blob only if it created or fetched it. The fetch API has no "not available" event: the fetch simply makes no progress. Do not rely on relays to pass blobs on across multiple hops. In our testing with SDK 5.1.0 and 5.2.0, a device two hops away could fetch a blob only after the device in between had fetched it itself, and a fetch that was waiting when its document was deleted stayed pending without any event on both releases, although the 5.2.0 release notes say it now ends (5.2.0 ended only a fetch started after the document was deleted and the store opened again).
+**Why this matters:** A device can fetch a blob only while it can reach a peer that holds the blob, and a device holds a blob only if it created or fetched it. The fetch API has no "not available" event: the fetch simply makes no progress. Do not rely on relays to pass blobs on across multiple hops. In our testing, a device two hops away could fetch a blob only after the device in between had fetched it itself, and a fetch that was waiting when its document was deleted stayed pending without any event.
 
 **Best-practices guide:** Availability
 
@@ -941,7 +939,7 @@ INSERT INTO COLLECTION photos (image ATTACHMENT) DOCUMENTS (:photo)
 
 ### ☐ Provision a private key for small-peers-only deployments
 
-**What this means:** In production, always pass a private key in the small-peers-only connection of `DittoConfig`. Distribute the key through a controlled channel such as MDM or secure provisioning, and keep it and the offline license token in secure storage. Pass the key as one line of base64-encoded PKCS#8 DER (a P-256 key with a named curve); in our testing with SDK 5.1.0 and 5.2.0, a PEM file made opening Ditto fail. Never hardcode keys, tokens, or API keys in source code.
+**What this means:** In production, always pass a private key in the small-peers-only connection of `DittoConfig`. Distribute the key through a controlled channel such as MDM or secure provisioning, and keep it and the offline license token in secure storage. Pass the key as one line of base64-encoded PKCS#8 DER (a P-256 key with a named curve); in our testing, a PEM file made opening Ditto fail. Never hardcode keys, tokens, or API keys in source code.
 
 **Why this matters:** Without a key, peers do not authenticate each other: any device with the SDK, your Database ID, and a license token can join and read all data. The SDK also documents this mode as unencrypted. Peers with different keys, or a peer without a key, never connect, and only `WARN` logs show why. A key in an app binary can be extracted by decompiling the app. Shared-key mode has no per-user identity: every key holder has full access, and you cannot revoke individual devices. The offline license token's expiry is checked against the device clock when the token is set, so distribute a new token well before the old one expires.
 
@@ -959,7 +957,7 @@ INSERT INTO COLLECTION photos (image ATTACHMENT) DOCUMENTS (:photo)
 
 **What this means:** Before an `INSERT` or `UPDATE`, validate required fields, types, and value ranges, and pass every value as a parameter. When you render or process documents received from other peers, treat them as untrusted input.
 
-**Why this matters:** Ditto collections have no schema, so validating data before writing it is your application's job. Parameters keep values separate from the query text, so input cannot change the meaning of a statement. Subscription queries and their arguments are an exception to keeping values private: they go to directly connected devices and into both devices' on-disk logs (SDK 5.1.0 and 5.2.0), so filter subscriptions by opaque IDs, not by personal data such as email addresses.
+**Why this matters:** Ditto collections have no schema, so validating data before writing it is your application's job. Parameters keep values separate from the query text, so input cannot change the meaning of a statement. Subscription queries and their arguments are an exception to keeping values private: they go to directly connected devices and into both devices' on-disk logs, so filter subscriptions by opaque IDs, not by personal data such as email addresses.
 
 **Best-practices guide:** Input Validation and Query Parameters, Executing DQL in Flutter, Executing DQL in JavaScript, Executing DQL in Kotlin, Executing DQL in Swift
 
@@ -974,12 +972,12 @@ UPDATE orders SET status = :status WHERE _id = :id
 
 ### ☐ Protect sensitive data at rest and keep it out of metadata
 
-**What this means:** Only the Kotlin and Swift SDKs can encrypt the local store, with `DittoConfig.encryptionKey` (SDK 5.2+). The Flutter and JavaScript SDKs do not encrypt their local database at rest, and no API enables it. Wherever Ditto does not encrypt the store:
+**What this means:** The JavaScript (not in browsers), Kotlin, and Swift SDKs can encrypt the local store: pass a 32-byte `DittoConfig.encryptionKey` on every open, and keep the key in the platform's secure storage. The Flutter SDK does not encrypt its local database at rest, and no API enables it. Wherever Ditto does not encrypt the store:
 - Rely on OS protection: screen lock and file-based encryption, enforced through MDM on managed devices
 - Encrypt sensitive field values in the app before writing them, and keep the keys in secure storage
 - Never store secrets in documents, peer metadata, or `identityServiceMetadata`
 
-**Why this matters:** OS protection requires a passcode or screen lock. With the default settings, it protects data mainly while the device is powered off or has not been unlocked since it started. An app installed from a public app store cannot enforce device encryption. Peer metadata and identity metadata are shared with every peer in the mesh, not only with directly connected peers. `DELETE` and `EVICT` do not remove values from the database files: in our testing with SDK 5.1.0 and 5.2.0, most deleted values could still be read from the files after Ditto was closed. To remove data from a shared device for sure, close Ditto and delete the persistence directory.
+**Why this matters:** OS protection requires a passcode or screen lock. With the default settings, it protects data mainly while the device is powered off or has not been unlocked since it started. An app installed from a public app store cannot enforce device encryption. Peer metadata and identity metadata are shared with every peer in the mesh, not only with directly connected peers. `DELETE` and `EVICT` do not remove values from the database files: in our testing, most deleted values could still be read from the files after Ditto was closed. To remove data from a shared device for sure, close Ditto and delete the persistence directory.
 
 **Best-practices guide:** Data at Rest, Identity metadata is visible to the mesh
 
@@ -988,7 +986,7 @@ UPDATE orders SET status = :status WHERE _id = :id
 **What this means:** When several people use one device, sign a user out in this order:
 - Wait, with a timeout, until Ditto Server (or, without a server, the hub or another device) has confirmed the user's important writes
 - Cancel the user's subscriptions and the observers of their screens
-- Log out with a cleanup callback (SDK 5.2+), evict the user's documents in the callback, and check afterwards that they are gone
+- Log out with a cleanup callback, evict the user's documents in the callback, and check afterwards that they are gone
 - For data that must not remain readable in the database files, close Ditto and delete the persistence directory instead
 - After the next user logs in, register that user's subscriptions and start sync
 
@@ -996,13 +994,13 @@ UPDATE orders SET status = :status WHERE _id = :id
 
 **Best-practices guide:** Switching users on a shared device, Data at Rest, Switching users in Flutter, Switching users in JavaScript, Switching users in Kotlin, Switching users in Swift
 
-### ☐ Reject identities in the webhook before revoking certificates (SDK 5.1+)
+### ☐ Reject identities in the webhook before revoking certificates
 
 **What this means:** To remove a user's or device's access, first reject the identity in your authentication webhook, then create a certificate revocation through the Ditto Server HTTP API. Keep `PEER_CERTIFICATE_REVOCATION_CHECK_ENABLED` at its default (enabled).
 
 **Why this matters:** If the webhook still accepts the user, the device re-authenticates and regains access, because a revocation applies only to certificates issued before it was created. Revocations are permanent. They reach offline peers when those peers next connect, and they do not apply to shared-key deployments.
 
-**Best-practices guide:** Certificate Revocation (SDK 5.1+)
+**Best-practices guide:** Certificate Revocation
 
 ---
 
@@ -1012,31 +1010,31 @@ UPDATE orders SET status = :status WHERE _id = :id
 
 **What this means:** Configure the logger before you open Ditto, and set the minimum level explicitly: `warning` in production and `debug` while debugging. Forward warnings and errors to your own logging: with a custom log callback in Flutter, JavaScript, and Swift, or with `observeLogEvents()` in Kotlin. Use `verbose` only for short, targeted investigations. In Flutter, call `await Ditto.init()` before you touch `DittoLogger`, which throws until the SDK is initialized, and set the callback again before every open, because `ditto.close()` resets it.
 
-**Why this matters:** Verbose logging produces a very large log volume. A production console level of `warning` does not limit later diagnosis: on-disk logs always include debug-level entries, which you can export with the logger's export function (for example `DittoLogger.exportLogs()` in Flutter), request from the Ditto Portal, or, since SDK 5.2, package on the device as a support bundle with `EXECUTE FUNCTION system_request_support_bundle()`.
+**Why this matters:** Verbose logging produces a very large log volume. A production console level of `warning` does not limit later diagnosis: on-disk logs always include debug-level entries, which you can export with the logger's export function (for example `DittoLogger.exportLogs()` in Flutter), request from the Ditto Portal, or package on the device as a support bundle with `EXECUTE FUNCTION system_request_support_bundle()`.
 
-**Best-practices guide:** Logging, Support bundles (SDK 5.2+), Logging in Flutter, Logging in JavaScript, Logging in Kotlin, Logging in Swift
+**Best-practices guide:** Logging, Support bundles, Logging in Flutter, Logging in JavaScript, Logging in Kotlin, Logging in Swift
 
 ### ☐ Use presence and transport conditions for connectivity diagnostics
 
-**What this means:** Show connection indicators by observing presence, and stop the presence observer when you no longer need it. Observe transport conditions (SDK 5.1+) to detect missing permissions or disabled radios, and on Android, check which runtime permissions Ditto still lacks. Keep peer metadata small and free of sensitive data, and set it and the device name once, before you start sync.
+**What this means:** Show connection indicators by observing presence, and stop the presence observer when you no longer need it. Observe transport conditions to detect missing permissions or disabled radios, and on Android, check which runtime permissions Ditto still lacks. Keep peer metadata small and free of sensitive data, and set it and the device name once, before you start sync.
 
-**Why this matters:** Transport configuration changes do not fail, so transport conditions are how you find out why peers do not connect. Peer metadata is shared with every peer in the mesh. In our testing with SDK 5.1.0 and 5.2.0, other peers saw metadata changes at most about once per second, a device name changed during sync did not reach them until sync restarted, and a peer that stopped responding over TCP stayed in the presence graph for about 7 to 9 seconds.
+**Why this matters:** Transport configuration changes do not fail, so transport conditions are how you find out why peers do not connect. Peer metadata is shared with every peer in the mesh. In our testing, other peers saw metadata changes at most about once per second, a device name changed during sync did not reach them until sync restarted, and a peer that stopped responding over TCP stayed in the presence graph for about 7 to 9 seconds.
 
-**Best-practices guide:** Diagnosing transport problems (SDK 5.1+), Presence, Transports and Presence in Flutter, Transports and Presence in JavaScript, Transports and Presence in Kotlin, Transports and Presence in Swift
+**Best-practices guide:** Diagnosing transport problems, Presence, Transports and Presence in Flutter, Transports and Presence in JavaScript, Transports and Presence in Kotlin, Transports and Presence in Swift
 
 ### ☐ Record presence in documents at the pace the record needs
 
 **What this means:** If the app keeps a record of the peers it has seen, decide the precision it needs (for example, last seen within 5 minutes) and write a peer only when its recorded time is older than that. Keep what presence reports in memory, and write the due peers in one transaction at a rate you choose, not on every presence callback. Where several devices record the same peers, keep them from writing at the same moment, for example with a timer whose interval is random on each device. Read the times that other devices recorded with a store observer that only updates memory, and never write from it. Give each peer one document (or one per peer and period) with an `_id` derived from the peer key, limit how long the record is kept with a period field and `EVICT`, and subscribe to it only on the devices that read or relay it. Where a last-seen time must never move back, let each recording device write under its own key and take the latest when you read.
 
-**Why this matters:** Every device lists every peer it can reach, and presence calls back about once per second while peers come and go and about every 15 seconds while nothing changes, so writes on every callback grow with the square of the number of devices, and each one syncs to every subscriber. In our testing with SDK 5.1.0 and 5.2.0, four devices that wrote every peer on every callback wrote 215 to 245 documents in about 80 seconds; with a 20-second threshold and a timer with a random interval, they wrote 12 to 16. The same check in the presence callback, or on timers that fired on every device at once, still wrote each peer from several devices within 1 second. A last-seen field keeps the time written last, not the latest time: an older time written 50 ms after a newer one replaced it.
+**Why this matters:** Every device lists every peer it can reach, and presence calls back about once per second while peers come and go and about every 15 seconds while nothing changes, so writes on every callback grow with the square of the number of devices, and each one syncs to every subscriber. In our testing, four devices that wrote every peer on every callback wrote 215 to 245 documents in about 80 seconds; with a 20-second threshold and a timer with a random interval, they wrote 12 to 16. The same check in the presence callback, or on timers that fired on every device at once, still wrote each peer from several devices within 1 second. A last-seen field keeps the time written last, not the latest time: an older time written 50 ms after a newer one replaced it.
 
 **Best-practices guide:** Recording presence in documents, Presence, Writing from Observers, Time-based eviction
 
 ### ☐ Test your DQL statements against a real local store
 
-**What this means:** Put Ditto behind a repository interface so that you can unit-test the UI and business logic with mocks. Test every DQL statement against a real small-peers-only instance, with a fresh temporary persistence directory for each test. In these tests, do not start sync, pass the same system parameters as the app's `DittoConfig`, create the app's indexes, and close every instance when its test ends, also when it fails (on Flutter 5.2.0, after the last test of the file instead). Run them where the SDK runs: a desktop or device target in Flutter (with the `integration_test` package), a simulator or macOS in Swift, an emulator or device in Kotlin, and Node.js or a browser in JavaScript.
+**What this means:** Put Ditto behind a repository interface so that you can unit-test the UI and business logic with mocks. Test every DQL statement against a real small-peers-only instance, with a fresh temporary persistence directory for each test. In these tests, do not start sync, pass the same system parameters as the app's `DittoConfig`, create the app's indexes, and close every instance when its test ends, also when it fails. Run them where the SDK runs: a desktop or device target in Flutter (with the `integration_test` package), a simulator or macOS in Swift, an emulator or device in Kotlin, and Node.js or a browser in JavaScript.
 
-**Why this matters:** Most bugs come from the data model and the queries, not from the SDK. Local store tests need no license token or network, so they can run in CI. Sharing a persistence directory between tests, or opening it twice, can make opening Ditto never complete in some SDKs. On Flutter 5.2.0, in our testing, a process that closed one store per test, each with a subscription or a transaction, stopped at a later `Ditto.open()`.
+**Why this matters:** Most bugs come from the data model and the queries, not from the SDK. Local store tests need no license token or network, so they can run in CI. Sharing a persistence directory between tests, or opening it twice, can make opening Ditto never complete in some SDKs.
 
 **Best-practices guide:** A Test Helper for a Local Store, A local-store test helper in Flutter, A local-store test helper in JavaScript, A local-store test helper in Kotlin, A local-store test helper in Swift
 

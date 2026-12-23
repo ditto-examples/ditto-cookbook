@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Swift, DittoSwift 5.2.0, Swift Testing)
+// Ditto SDK: 5.3.1 (Swift, DittoSwift 5.3.1, Swift Testing)
 //
 // Several peers in one test process over TCP on 127.0.0.1, and a concurrent-edit
 // test. Pass the offline license token in DITTO_LICENSE_TOKEN (for example in the

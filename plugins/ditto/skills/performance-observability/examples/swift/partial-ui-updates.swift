@@ -1,4 +1,4 @@
-// Partial UI updates and diffing in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Partial UI updates and diffing in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Patterns: 1. one small observer per screen region; 2. a List with
 // Identifiable rows (no DittoDiffer needed); 3. DittoDiffer to log what

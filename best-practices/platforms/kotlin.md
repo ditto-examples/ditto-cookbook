@@ -1,6 +1,6 @@
 # Ditto on Kotlin
 
-This page shows how to apply the guide with the Kotlin SDK, `com.ditto:ditto-kotlin` 5.2.0 on Android: the API calls, the patterns for app components, coroutines, and the Android lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [JavaScript](javascript.md), and [Swift](swift.md).
+This page shows how to apply the guide with the Kotlin SDK, `com.ditto:ditto-kotlin` 5.3.1 on Android: the API calls, the patterns for app components, coroutines, and the Android lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [JavaScript](javascript.md), and [Swift](swift.md).
 
 Every example assumes these imports, and shows any other import it needs:
 
@@ -16,12 +16,12 @@ Placeholders such as `"YOUR_DATABASE_ID"`, `fetchAuthToken()`, and `showError()`
 
 ## Installing the Kotlin SDK
 
-`com.ditto:ditto-kotlin` 5.2.0 has the following requirements:
+`com.ditto:ditto-kotlin` 5.3.1 has the following requirements:
 
 | Item | Requirement |
 |---|---|
 | Android | 7.0 or later (`minSdk` 24) |
-| `compileSdk` | 36 |
+| `compileSdk` | 34 or later |
 | JDK | 17 |
 | Kotlin | 2.0 or later; Ditto supports the four most recent stable Kotlin releases |
 | Repository | Maven Central |
@@ -32,7 +32,7 @@ Pin the exact version in your app's Gradle file so every developer and CI build 
 ```kotlin
 // app/build.gradle.kts
 dependencies {
-    implementation("com.ditto:ditto-kotlin:5.2.0")
+    implementation("com.ditto:ditto-kotlin:5.3.1")
 }
 ```
 
@@ -85,8 +85,8 @@ With the default scope, keep handlers short or move their work off the main thre
 | `connect` | `DittoConfig.Connect` | required | `DittoConfig.Connect.Server(url = ...)` or `DittoConfig.Connect.SmallPeersOnly(privateKey = ...)` |
 | `persistenceDirectory` | `String?` | `null` | `null` uses a directory named `ditto-<databaseId>` in the app's storage |
 | `experimental` | `DittoConfig.Experimental` | defaults | |
-| `encryptionKey` (SDK 5.2+) | `DittoEncryptionKey?` | `null` | `DittoEncryptionKey.raw(bytes)` with exactly 32 bytes |
-| `systemParameters` (SDK 5.2+) | `Map<String, Any>` | empty | An unknown name or a wrong type makes `DittoFactory.create` throw `DittoException.ValidationException` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
+| `encryptionKey` | `DittoEncryptionKey?` | `null` | `DittoEncryptionKey.raw(bytes)` with exactly 32 bytes |
+| `systemParameters` | `Map<String, Any>` | empty | An unknown name or a wrong type makes `DittoFactory.create` throw `DittoException.ValidationException` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
 
 The errors that `DittoFactory.create` throws for configuration and encryption problems (see [In Kotlin, an invalid configuration or a wrong encryption key makes create() throw](../../knowledge/observations/kotlin-sdk.md#in-kotlin-an-invalid-configuration-or-a-wrong-encryption-key-makes-create-throw)):
 
@@ -152,7 +152,7 @@ suspend fun openWithSystemParameters(
 Pass sync scopes the same way, so that they are in effect before sync starts (see [Sync Scopes](../sync-and-subscriptions.md#sync-scopes)):
 
 ```kotlin
-// ✅ GOOD: Pass sync scopes in the configuration on every open (SDK 5.2+),
+// ✅ GOOD: Pass sync scopes in the configuration on every open,
 // so that they are in effect before sync starts.
 val scopedConfig = DittoConfig(
     databaseId = "YOUR_DATABASE_ID",
@@ -179,10 +179,10 @@ fun openUnprotectedSmallPeer(): Ditto =
     )
 ```
 
-**Encryption at rest (SDK 5.2+)**: pass a 32-byte key that your app generates and keeps in secure storage, never next to the store it protects (see [Data at Rest](../security.md#data-at-rest)). The key cannot be added to or removed from an existing store: a store created without a key fails to open with one, and the other way round.
+**Encryption at rest**: pass a 32-byte key that your app generates and keeps in secure storage, never next to the store it protects (see [Data at Rest](../security.md#data-at-rest)). The key cannot be added to or removed from an existing store: a store created without a key fails to open with one, and the other way round.
 
 ```kotlin
-// ✅ GOOD: Encrypt the local store with a key from secure storage (SDK 5.2+).
+// ✅ GOOD: Encrypt the local store with a key from secure storage.
 fun openEncryptedStore(loadKeyFromSecureStorage: () -> ByteArray): Ditto {
     val key = DittoEncryptionKey.raw(loadKeyFromSecureStorage()) // exactly 32 bytes
     return try {
@@ -232,7 +232,7 @@ suspend fun loadOrdersByReopening(): List<String> {
 }
 ```
 
-**Note (SDK 5.1.0 and 5.2.0):** In the same process, `DittoFactory.create` on a directory that is already open throws `DittoException.StoreException` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory`) after about one second; it does not wait for the other instance (see [In Kotlin, opening an open directory again fails after about a second](../../knowledge/observations/kotlin-sdk.md#in-kotlin-opening-an-open-directory-again-fails-after-about-a-second)). Share the existing instance instead.
+**Note (SDK 5.3.1):** In the same process, `DittoFactory.create` on a directory that is already open throws `DittoException.StoreException` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory`) after about one second; it does not wait for the other instance (see [In Kotlin, opening an open directory again fails after about a second](../../knowledge/observations/kotlin-sdk.md#in-kotlin-opening-an-open-directory-again-fails-after-about-a-second)). Share the existing instance instead.
 
 ### App startup in Kotlin
 
@@ -273,7 +273,7 @@ class DittoService private constructor(
             DittoLogger.minimumLogLevel = if (debug) DittoLogLevel.Debug else DittoLogLevel.Warning
 
             // 2. Create the single shared instance. Ditto applies the system
-            //    parameters of the configuration before it starts (SDK 5.2+).
+            //    parameters of the configuration before it starts.
             val ditto = DittoFactory.create(config)
 
             // If a later step fails, close the instance before rethrowing, so
@@ -356,7 +356,7 @@ suspend fun ensureIndexes(ditto: Ditto) {
 
 ## Authentication in Kotlin
 
-`ditto.auth` is a `DittoAuthenticator?`: it is `null` in small-peers-only mode, so use `?.`. Assign the handler to `ditto.auth?.expirationHandler`. It is a suspending `(Ditto, Double) -> Unit`, so call `login` directly inside it; `timeUntilExpiration` is in seconds, and `0.0` means "not authenticated yet" or "already expired". With the default scope, Ditto calls it on the main thread. `login(token = ..., provider = ...)` returns the optional `clientInfo` JSON of your webhook as a `String?`. **It throws `DittoException.AuthenticationException` when your webhook rejects the token or the server is unreachable**; since SDK 5.2, its `failureCode` tells rejected credentials from retryable failures. A handler that throws is not called again for that expiration: the SDK logs `InternalDittoAuthenticator: Error in expirationHandler: ...` at the error level, and nothing reaches your code (see [In Kotlin, login() throws, and a throwing expiration handler is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-login-throws-and-a-throwing-expiration-handler-is-only-logged)). The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
+`ditto.auth` is a `DittoAuthenticator?`: it is `null` in small-peers-only mode, so use `?.`. Assign the handler to `ditto.auth?.expirationHandler`. It is a suspending `(Ditto, Double) -> Unit`, so call `login` directly inside it; `timeUntilExpiration` is in seconds, and `0.0` means "not authenticated yet" or "already expired". With the default scope, Ditto calls it on the main thread. `login(token = ..., provider = ...)` returns the optional `clientInfo` JSON of your webhook as a `String?`. **It throws `DittoException.AuthenticationException` when your webhook rejects the token or the server is unreachable**; its `failureCode` tells rejected credentials from retryable failures. A handler that throws is not called again for that expiration: the SDK logs `InternalDittoAuthenticator: Error in expirationHandler: ...` at the error level, and nothing reaches your code (see [In Kotlin, login() throws, and a throwing expiration handler is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-login-throws-and-a-throwing-expiration-handler-is-only-logged)). The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
 
 ```kotlin
 import android.util.Log
@@ -529,32 +529,23 @@ To find what is still registered, `ditto.store.observers` and `ditto.sync.subscr
 - **Closes** every observer and subscription (`isClosed` becomes `true`) and every query result that the app has not closed: reading an item of such a result afterwards throws `IllegalStateException: Query result item has already been closed.` Values that you read before `close()` stay readable.
 - **After closing**, `execute` and `transaction` throw `DittoException.FatalException` (`... is not active, cannot proceed! Current state is Closed`), and registering an observer or a subscription throws `IllegalStateException: CDitto was already closed.` `sync.start()` returns without an error.
 - **Waits for an open transaction** to finish (see [In Kotlin, close() waits for an open transaction](../../knowledge/observations/kotlin-sdk.md#in-kotlin-close-waits-for-an-open-transaction)). A transaction that never ends, such as a deadlocked one, therefore keeps `close()` from returning.
-- **May not return on SDK 5.1.0 after a read of `system:data_sync_info` got stuck**: in our testing, it had not returned 20 seconds later (see [On Kotlin SDK 5.1.0, a read of system:data_sync_info could stop responding](../../knowledge/observations/kotlin-sdk.md#on-kotlin-sdk-510-a-read-of-systemdata_sync_info-could-stop-responding)).
-- **Writes in flight are not lost, but their calls can fail**: when `close()` runs while `execute` calls are still in progress, some of them throw `DittoException.FatalException` (`Couldn't create child of a closed resource`), although their writes were stored (see [In Kotlin, writes in flight when close() runs are stored even when the call throws](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-in-flight-when-close-runs-are-stored-even-when-the-call-throws)). Await your own writes before closing, so that their results are known.
+- **Interrupts writes in flight**: when `close()` runs while `execute` calls are still in progress, some of them throw `DittoException.FatalException` (`... is not active, cannot proceed! Current state is Stopping`), and their writes are not stored (see [In Kotlin, writes that close() interrupts throw and are not stored](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-that-close-interrupts-throw-and-are-not-stored)). Await your own writes before closing.
 
-Before you close Ditto at a point where data must reach another device, wait with a timeout until Ditto Server has confirmed the last write (see [Resource Cleanup and Shutdown](../setup-and-lifecycle.md#resource-cleanup-and-shutdown)). Give each read its own deadline: on SDK 5.1.0, in our testing on a device connected to a peer in another process, a read of `system:data_sync_info` sometimes never completed, and later reads of it and `close()` did not complete either (see [On Kotlin SDK 5.1.0, a read of system:data_sync_info could stop responding](../../knowledge/observations/kotlin-sdk.md#on-kotlin-sdk-510-a-read-of-systemdata_sync_info-could-stop-responding)). `store.execute` blocks the thread that calls it, so `withTimeoutOrNull` around a stuck call does not return; the helper below runs each read in a scope of its own and stops waiting for it at the deadline:
+Before you close Ditto at a point where data must reach another device, wait with a timeout until Ditto Server has confirmed the last write (see [Resource Cleanup and Shutdown](../setup-and-lifecycle.md#resource-cleanup-and-shutdown)). In our testing, every read of `system:data_sync_info` completed in the Kotlin SDK (see [In Kotlin, reads of system:data_sync_info kept responding](../../knowledge/observations/kotlin-sdk.md#in-kotlin-reads-of-systemdata_sync_info-kept-responding)); in the JavaScript and Swift SDKs, a read sometimes never completed, so the timeout below also covers a read that does not return:
 
 ```kotlin
-// Reads of system:data_sync_info run in this scope, not in the caller's.
-// store.execute blocks the thread that calls it, and a read that stops
-// responding cannot be cancelled: the caller stops waiting for it at its
-// deadline, and the stuck read keeps one thread of Dispatchers.IO.
-private val syncInfoReads = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
 private suspend fun serverHas(ditto: Ditto, commitId: ULong): Boolean =
-    syncInfoReads.async {
-        ditto.store.execute(
-            "SELECT * FROM system:data_sync_info WHERE is_ditto_server = true",
-        ) { result ->
-            result.items.any { item ->
-                val synced = item.value["documents"].dictionaryOrNull?.get("synced_up_to_local_commit_id")?.longOrNull
-                synced != null && synced.toULong() >= commitId
-            }
+    ditto.store.execute(
+        "SELECT * FROM system:data_sync_info WHERE is_ditto_server = true",
+    ) { result ->
+        result.items.any { item ->
+            val synced = item.value["documents"].dictionaryOrNull?.get("synced_up_to_local_commit_id")?.longOrNull
+            synced != null && synced.toULong() >= commitId
         }
-    }.await() // Cancelled at the caller's deadline, even while the read is stuck.
+    }
 
 // ✅ GOOD: Wait (with a timeout) until Ditto Server has confirmed a write.
-// Returns false after timeoutMillis, also when a read never completes.
+// Returns false after timeoutMillis.
 suspend fun waitUntilServerHas(
     ditto: Ditto,
     commitId: ULong,
@@ -606,10 +597,10 @@ class AppShutdown(private val ditto: Ditto, private val scope: CoroutineScope) {
 }
 ```
 
-To delete the local store (SDK 5.2+), close the instance first: `DittoFactory.deleteStore` throws `DittoException.StoreException` (`File already locked`) while the directory is open. After deleting, the directory opens as an empty store (see [In Kotlin, deleteStore fails while the store is open](../../knowledge/observations/kotlin-sdk.md#in-kotlin-deletestore-fails-while-the-store-is-open)):
+To delete the local store, close the instance first: `DittoFactory.deleteStore` throws `DittoException.StoreException` (`File already locked`) while the directory is open. After deleting, the directory opens as an empty store (see [In Kotlin, deleteStore fails while the store is open](../../knowledge/observations/kotlin-sdk.md#in-kotlin-deletestore-fails-while-the-store-is-open)):
 
 ```kotlin
-// ✅ GOOD: Remove all local data of this database from the device (SDK 5.2+).
+// ✅ GOOD: Remove all local data of this database from the device.
 // persistenceDirectory is the one that the DittoConfig used; null for the default.
 fun deleteLocalStore(ditto: Ditto, databaseId: String, persistenceDirectory: String?) {
     ditto.close()
@@ -689,7 +680,7 @@ suspend fun removeOrderItem(ditto: Ditto, orderId: String, itemId: String) {
 }
 ```
 
-**Handling the size error**: a write that would take a document over the hard size limit throws a `DittoException` (on SDK 5.2.0, a `DittoException.UnknownException`) whose message contains `exceeds limit of 5242880 bytes`; catch `DittoException` at the call site that may produce it (see [Document Size Limits](../data-modeling.md#document-size-limits) and [In Kotlin, an oversized document fails with an UnknownException](../../knowledge/observations/kotlin-sdk.md#in-kotlin-an-oversized-document-fails-with-an-unknownexception)).
+**Handling the size error**: a write that would take a document over the hard size limit throws a `DittoException` (a `DittoException.UnknownException`) whose message contains `exceeds limit of 5242880 bytes`; catch `DittoException` at the call site that may produce it (see [Document Size Limits](../data-modeling.md#document-size-limits) and [In Kotlin, an oversized document fails with an UnknownException](../../knowledge/observations/kotlin-sdk.md#in-kotlin-an-oversized-document-fails-with-an-unknownexception)).
 
 ```kotlin
 // ✅ GOOD: Handle the size error at the call site that may produce it.
@@ -725,7 +716,7 @@ suspend fun evictInBatches(ditto: Ditto, cutoff: String): Long {
 }
 ```
 
-**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE (SDK 5.1+)](../indexing-and-performance.md#advise-sdk-51) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
+**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE](../indexing-and-performance.md#advise) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
 
 ```kotlin
 import android.util.Log
@@ -761,16 +752,23 @@ suspend fun profileQuery(ditto: Ditto, query: String, arguments: Map<String, Any
 }
 ```
 
-**Execution model**: `execute` is a suspending function, but it does not move to a thread of its own: the query runs on the thread of the coroutine that calls it, and that thread is blocked until the query has finished, also while the statement waits for a write transaction. In our testing, a coroutine on the same single thread could not run while a query ran (see [In Kotlin, store.execute blocks the thread of its caller](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-blocks-the-thread-of-its-caller)). Call `execute` from `Dispatchers.IO` or `Dispatchers.Default`, not from the main thread, for anything but small queries (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution)).
+**Execution model**: `execute` is a suspending function that does not block the thread of its caller, also while a statement waits for a write transaction: in our testing, a coroutine on the same single thread kept running while a query ran (see [In Kotlin, store.execute suspends without blocking the thread of its caller](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-suspends-without-blocking-the-thread-of-its-caller)). The handler that reads the result still runs in your coroutine, so read and decode large results on `Dispatchers.Default`, not on the main thread (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution)).
 
 ```kotlin
-// ✅ GOOD: A query called from UI code runs off the main thread.
+// ✅ GOOD: A small result can be read in the coroutine of the caller.
 suspend fun openOrderCount(ditto: Ditto): Long =
-    withContext(Dispatchers.IO) {
+    ditto.store.execute(
+        "SELECT COUNT(*) AS n FROM orders WHERE status = :status",
+        mapOf("status" to "open"),
+    ) { result -> result.items.first().value["n"].long }
+
+// ✅ GOOD: A large result is read off the main thread.
+suspend fun openOrderIdsOffMain(ditto: Ditto): List<String> =
+    withContext(Dispatchers.Default) {
         ditto.store.execute(
-            "SELECT COUNT(*) AS n FROM orders WHERE status = :status",
+            "SELECT _id FROM orders WHERE status = :status",
             mapOf("status" to "open"),
-        ) { result -> result.items.first().value["n"].long }
+        ) { result -> result.items.map { it.value["_id"].string } }
     }
 ```
 
@@ -797,7 +795,7 @@ suspend fun loadOrdersByIds(ditto: Ditto, ids: List<String>): List<Order> =
 
 ### Arguments and value types in Kotlin
 
-Pass values that map to JSON: `String`, `Int`, `Long`, `Double`, `Boolean`, `null`, `ByteArray` (stored as binary), and `List`, `Set`, and `Map<String, Any?>` of them. Other types fail before the statement reaches the store, and some values change. In our testing with SDK 5.1.0 and 5.2.0 (see [Kotlin values that are not plain JSON fail or change when stored](../../knowledge/observations/kotlin-sdk.md#kotlin-values-that-are-not-plain-json-fail-or-change-when-stored)):
+Pass values that map to JSON: `String`, `Int`, `Long`, `Double`, `Boolean`, `null`, `ByteArray` (stored as binary), and `List`, `Set`, and `Map<String, Any?>` of them. Other types fail before the statement reaches the store, and some values change. In our testing (see [Kotlin values that are not plain JSON fail or change when stored](../../knowledge/observations/kotlin-sdk.md#kotlin-values-that-are-not-plain-json-fail-or-change-when-stored)):
 
 | Kotlin value | Result |
 |---|---|
@@ -809,8 +807,6 @@ Pass values that map to JSON: `String`, `Int`, `Long`, `Double`, `Boolean`, `nul
 | `Set` | Stored as an array |
 | `null` as a map value | Stored as `null`, not left out, so `IS MISSING` no longer matches it |
 | A string with a lone surrogate (`"a\uD800b"`) | Stored as `"a?b"` |
-
-**Note (SDK 5.1.0):** Negative integers passed in map arguments were stored and compared as one less than the value (`-5` as `-6`), while the Kotlin SDK's own reads showed the value passed; `Int.MIN_VALUE` and `Long.MIN_VALUE` failed to write. SDK 5.2.0 stores them as passed but does not correct data written before (see [On Kotlin SDK 5.1.0, negative integers in map arguments were stored as one less](../../knowledge/observations/kotlin-sdk.md#on-kotlin-sdk-510-negative-integers-in-map-arguments-were-stored-as-one-less) and [Known Issues in SDK 5.1.0](../../knowledge/upgrading.md#known-issues-in-sdk-510)).
 
 To leave a field out, leave the key out of the map; do not put `null` in it (see [MISSING and NULL](../dql.md#missing-and-null)):
 
@@ -877,7 +873,7 @@ A `DittoQueryResult` and its items are native resources: the result that an `exe
 | `commitId` | `ULong?` | ID of the local commit for a mutating statement; `null` for reads |
 | `close()` | | Releases a result from `executeRaw`; results are `AutoCloseable`, so `use { }` works |
 
-**Decimal numbers**: a floating-point value that a 32-bit float holds exactly, such as `7.5`, `7.0`, or `-0.5`, comes back as a `FloatValue`, and other values, such as `0.1`, as a `DoubleValue`. `doubleOrNull` returns `null` for a `FloatValue`, and `.double` throws, so a total of `7.5` silently reads as missing. Read decimals with a helper that accepts both, and integers too, such as `numberOrNull()` in the next example; in our testing with SDK 5.1.0 and 5.2.0, it read every value back exactly (see [In Kotlin, a decimal that a 32-bit float holds exactly comes back as a FloatValue](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-decimal-that-a-32-bit-float-holds-exactly-comes-back-as-a-floatvalue)).
+**Decimal numbers**: a floating-point value that a 32-bit float holds exactly, such as `7.5`, `7.0`, or `-0.5`, comes back as a `FloatValue`, and other values, such as `0.1`, as a `DoubleValue`. `doubleOrNull` returns `null` for a `FloatValue`, and `.double` throws, so a total of `7.5` silently reads as missing. Read decimals with a helper that accepts both, and integers too, such as `numberOrNull()` in the next example; in our testing, it read every value back exactly (see [In Kotlin, a decimal that a 32-bit float holds exactly comes back as a FloatValue](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-decimal-that-a-32-bit-float-holds-exactly-comes-back-as-a-floatvalue)).
 
 **Missing and `null` fields**: `item.value["absent"]` returns a `NullValue` for a key that the row does not have, the same as for a `null` value; `item.value.containsKey("absent".toDittoCbor())` tells them apart. A typed accessor on a missing or `null` value, such as `.string`, throws `DittoException.FatalException` (`Could not deserialize String from NullValue`), so use the `...OrNull` forms for optional fields (see [In Kotlin, a missing key reads as NullValue, and a typed accessor on it throws](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-missing-key-reads-as-nullvalue-and-a-typed-accessor-on-it-throws)).
 
@@ -1101,6 +1097,21 @@ suspend fun switchStore(
 
 `ditto.sync.subscriptions` returns the subscriptions that have not been closed; a query registered twice is listed twice. For a subscription registered without arguments, `queryArguments` and `queryArgumentsJsonString` are `null` (see [In Kotlin, a subscription without arguments has null queryArguments](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-subscription-without-arguments-has-null-queryarguments)). After `ditto.close()`, every subscription reports `isClosed == true`.
 
+**Priority**: set `priority` in the trailing lambda of `registerSubscription` to `High`, `Normal` (the default), `Low`, or `Bulk` of `DittoSyncSubscriptionPriority`. `subscription.priority` returns the priority that you requested. The rules are in [Subscription priority](../sync-and-subscriptions.md#subscription-priority).
+
+```kotlin
+// ✅ GOOD: Orders come before the product images that nobody waits for.
+fun subscribeByUrgency(ditto: Ditto, storeId: String): List<DittoSyncSubscription> = listOf(
+    ditto.sync.registerSubscription(
+        query = "SELECT * FROM orders WHERE storeId = :storeId",
+        arguments = mapOf("storeId" to storeId),
+    ) { priority = DittoSyncSubscriptionPriority.High },
+    ditto.sync.registerSubscription(query = "SELECT * FROM productImages") {
+        priority = DittoSyncSubscriptionPriority.Bulk
+    },
+)
+```
+
 **Upload status**: one lightweight observer of `system:data_sync_info` per screen, exposed as a `StateFlow`, which emits only when the derived value changes, and the writes whose `commitId` it tracks (see [Monitoring Sync Status](../sync-and-subscriptions.md#monitoring-sync-status)):
 
 ```kotlin
@@ -1140,7 +1151,7 @@ suspend fun saveSettings(ditto: Ditto, settings: Map<String, Any?>): ULong? =
     }
 ```
 
-**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN (SDK 5.1+)](../data-modeling.md#separate-collections-with-join-sdk-51)).
+**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN](../data-modeling.md#separate-collections-with-join)).
 
 ```kotlin
 /**
@@ -1313,7 +1324,7 @@ class OpenOrdersModel(ditto: Ditto, scope: CoroutineScope) {
 - Let a `registerObserver` handler throw: the observer is closed and the error is only logged (see [Observer lifecycle in Kotlin](#observer-lifecycle-in-kotlin)).
 - Create an observer per list item; observe the list once and pass values down.
 
-**Note (SDK 5.1.0 and 5.2.0):** With the default scope of `DittoFactory.create`, every observer handler runs on the main thread, also a handler of `collect` that was called from another dispatcher (see [In Kotlin, observer handlers run on the main thread unless DittoFactory.create gets another scope](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-on-the-main-thread-unless-dittofactorycreate-gets-another-scope)).
+**Note (SDK 5.3.1):** With the default scope of `DittoFactory.create`, every observer handler runs on the main thread, also a handler of `collect` that was called from another dispatcher (see [In Kotlin, observer handlers run on the main thread unless DittoFactory.create gets another scope](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-on-the-main-thread-unless-dittofactorycreate-gets-another-scope)).
 
 ```kotlin
 // ❌ BAD: The transform returns the items. They are closed when the transform
@@ -1387,7 +1398,7 @@ class SharedOrders(ditto: Ditto, scope: CoroutineScope) {
 
 ### Backpressure in Kotlin
 
-Every Kotlin observer waits for your code: `registerObserver` and `collect` deliver the next result only after the suspending handler has returned, and the changes in between are merged into the latest state. In our testing with SDK 5.1.0 and 5.2.0, a handler that suspended for 500 ms during 10 writes 50 ms apart was called three times, one call at a time, and received the final value (see [In Kotlin, observer handlers run one at a time, and intermediate results are skipped](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-one-at-a-time-and-intermediate-results-are-skipped)). The `Flow` of `observe` is one result ahead of a slow collector: add `conflate()` when only the latest state matters. There is no `signalNext()`: to wait for work that finishes elsewhere, suspend in the handler until it is done. The concept is described in [Backpressure (SDK 5.1+)](../observers.md#backpressure-sdk-51).
+Every Kotlin observer waits for your code: `registerObserver` and `collect` deliver the next result only after the suspending handler has returned, and the changes in between are merged into the latest state. In our testing, a handler that suspended for 500 ms during 10 writes 50 ms apart was called three times, one call at a time, and received the final value (see [In Kotlin, observer handlers run one at a time, and intermediate results are skipped](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-one-at-a-time-and-intermediate-results-are-skipped)). The `Flow` of `observe` is one result ahead of a slow collector: add `conflate()` when only the latest state matters. There is no `signalNext()`: to wait for work that finishes elsewhere, suspend in the handler until it is done. The concept is described in [Backpressure](../observers.md#backpressure).
 
 ```kotlin
 // ❌ BAD: The handler starts the upload and returns at once, so uploads
@@ -1478,7 +1489,7 @@ fun observeWithExternalCompletion(
 
 ### Diffing results in Kotlin
 
-Pass a lambda with two parameters to `registerObserver`, `collect`, or `observe`, and the SDK passes a `DittoDiff` against the previous result of the same observer: `insertions`, `deletions`, and `updates` (`Set<Int>`) and `moves` (`List<DittoDiff.Move>` with `from` and `to`). The first result reports every row as an insertion, and moving one row to the top reports every row whose position shifted as a move (see [In Kotlin, DittoDiff reports every shifted row as a move](../../knowledge/observations/kotlin-sdk.md#in-kotlin-dittodiff-reports-every-shifted-row-as-a-move)). Apps do not create a `DittoDiffer`: its constructors take only types of the SDK's internal package, and the observer owns it (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). Project `_id` in a diffed query: on SDK 5.2.0, the rows of a query that did not project it had no `_id` in our testing (see [On SDK 5.2.0, observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#on-sdk-520-observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
+Pass a lambda with two parameters to `registerObserver`, `collect`, or `observe`, and the SDK passes a `DittoDiff` against the previous result of the same observer: `insertions`, `deletions`, and `updates` (`Set<Int>`) and `moves` (`List<DittoDiff.Move>` with `from` and `to`). The first result reports every row as an insertion, and moving one row to the top reports every row whose position shifted as a move (see [In Kotlin, DittoDiff reports every shifted row as a move](../../knowledge/observations/kotlin-sdk.md#in-kotlin-dittodiff-reports-every-shifted-row-as-a-move)). Apps do not create a `DittoDiffer`: its constructors take only types of the SDK's internal package, and the observer owns it (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). Project `_id` in a diffed query: the rows of a query that did not project it had no `_id` in our testing (see [Observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
 
 ```kotlin
 import android.util.Log
@@ -1674,12 +1685,11 @@ suspend fun checkout(ditto: Ditto, orderId: String, chargeCard: suspend () -> Un
 }
 ```
 
-`ditto.close()` waits for an open transaction, so you do not need to track transactions before closing; make sure that none can deadlock. **Each `execute` that waits for a write transaction holds its thread** until the transaction ends (see [Executing DQL in Kotlin](#executing-dql-in-kotlin)). In our testing with SDK 5.1.0 and 5.2.0, 200 writes launched on `Dispatchers.IO` while a transaction was suspended in `delay()` took all 64 threads of `Dispatchers.IO`, the transaction could not resume, and neither the writes, the transaction, nor `close()` returned; with the transaction on a thread of its own, all of them finished in about 1.2 seconds (see [In Kotlin, writes that wait behind a transaction each hold a thread](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-that-wait-behind-a-transaction-each-hold-a-thread)). Keep transactions short, and write many documents with one statement instead of many concurrent calls:
+`ditto.close()` waits for an open transaction, so you do not need to track transactions before closing; make sure that none can deadlock. Writes that wait for an open transaction do not hold a thread: in our testing, 200 writes launched on `Dispatchers.IO` waited for a suspended transaction and completed after it, except the ones that `close()` interrupted (see [In Kotlin, 200 writes can wait for an open transaction](../../knowledge/observations/kotlin-sdk.md#in-kotlin-200-writes-can-wait-for-an-open-transaction)). Still keep transactions short, because every other write waits for them, and write many documents with one statement instead of many concurrent calls:
 
 ```kotlin
-// ❌ BAD: One coroutine per document on Dispatchers.IO. Behind a long
-// transaction, each waiting write holds an IO thread; with enough of them,
-// the transaction cannot resume, and everything stops.
+// ❌ BAD: One coroutine and one commit per document: slow, and nobody learns
+// which writes failed or were interrupted by close().
 fun importOrdersConcurrently(ditto: Ditto, scope: CoroutineScope, orders: List<Map<String, Any?>>) {
     for (order in orders) {
         scope.launch(Dispatchers.IO) {
@@ -1690,12 +1700,10 @@ fun importOrdersConcurrently(ditto: Ditto, scope: CoroutineScope, orders: List<M
 
 // ✅ GOOD: One statement writes them all, and the caller awaits it.
 suspend fun importOrders(ditto: Ditto, orders: List<Map<String, Any?>>) {
-    withContext(Dispatchers.IO) {
-        ditto.store.execute(
-            "INSERT INTO orders DOCUMENTS (:orders) ON ID CONFLICT DO UPDATE",
-            mapOf("orders" to orders),
-        )
-    }
+    ditto.store.execute(
+        "INSERT INTO orders DOCUMENTS (:orders) ON ID CONFLICT DO UPDATE",
+        mapOf("orders" to orders),
+    )
 }
 ```
 
@@ -1763,7 +1771,7 @@ Create attachments with `ditto.store.newAttachment(...)`. The rules are in [Atta
 |---|---|
 | From a file | `newAttachment(path, metadata)`, not suspending. The file is copied into Ditto's store; pass an absolute path (for example, one under `context.filesDir`) |
 | From bytes or a stream | `suspend newAttachment(inputStream, metadata)`; wrap bytes in a `ByteArrayInputStream` |
-| Metadata | `Map<String, String>` (SDK 5.2+). The deprecated overloads with `Map<String, Any?>` throw `IllegalArgumentException` for values that are not strings |
+| Metadata | `Map<String, String>`. The deprecated overloads with `Map<String, Any?>` throw `IllegalArgumentException` for values that are not strings |
 | Result | A `DittoAttachment` with `id`, `len`, `metadata`, `getData()` (a `ByteArray`), `getInputStream()`, and `copyToPath(path)` |
 
 ```kotlin
@@ -2085,7 +2093,7 @@ fun connectToHub(ditto: Ditto) {
 ```kotlin
 // ✅ GOOD: A hub that serves up to 12 TCP clients. The limit is part of the
 // hub's configuration, so it is applied on every open, before sync starts
-// (SDK 5.2+).
+//.
 fun hubConfig(connect: DittoConfig.Connect) = DittoConfig(
     databaseId = "YOUR_DATABASE_ID",
     connect = connect,
@@ -2104,7 +2112,7 @@ fun startHub(ditto: Ditto) {
 }
 ```
 
-**Transport conditions and permissions**: `ditto.transportCondition` is a `Flow<DittoTransportConditionEvent>` that reports why a transport is not working (`condition`, such as `NoBleCentralPermission` or `BleDisabled`, and `subsystem`); collect it in a scope that you cancel when you no longer need it. `DittoSyncPermissions(context)` reports which runtime permissions Ditto needs and which are missing; since SDK 5.2, `requiredPermissions()` and `missingPermissions()` cover only the generally available transports, and `requiredMulticastPermissions()` returns the permissions that multicast needs (see [Diagnosing transport problems (SDK 5.1+)](../setup-and-lifecycle.md#diagnosing-transport-problems-sdk-51)).
+**Transport conditions and permissions**: `ditto.transportCondition` is a `Flow<DittoTransportConditionEvent>` that reports why a transport is not working (`condition`, such as `NoBleCentralPermission` or `BleDisabled`, and `subsystem`); collect it in a scope that you cancel when you no longer need it. `DittoSyncPermissions(context)` reports which runtime permissions Ditto needs and which are missing; `requiredPermissions()` and `missingPermissions()` cover only the generally available transports, and `requiredMulticastPermissions()` returns the permissions that multicast needs (see [Diagnosing transport problems](../setup-and-lifecycle.md#diagnosing-transport-problems)).
 
 ```kotlin
 import android.content.Context
@@ -2161,7 +2169,7 @@ class PeerListModel(ditto: Ditto, scope: CoroutineScope) {
 
 **Incoming connections**: `ditto.presence.connectionRequestHandler` receives each connection request in a suspending `handleConnectionRequest` and returns `DittoConnectionRequestAuthorization.Allow` or `Deny`; set it to `null` to remove it. A denied peer does not connect; in small-peers-only mode, `identityServiceMetadata` is empty (`{}`), and `peerMetadata` carries what the other device set (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections) and [In Kotlin, a connection request handler that denies keeps the peer out](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-connection-request-handler-that-denies-keeps-the-peer-out)).
 
-> **Note (SDK 5.1.0 and 5.2.0):** A connection request handler that throws ends the app. In our testing on the Android emulator, the process ended with `SIGABRT` as soon as the handler threw, in every run, also when the scope passed to `DittoFactory.create` had a `CoroutineExceptionHandler` and when the app had set `Thread.setDefaultUncaughtExceptionHandler`: neither is a safety net, so catch the exception inside the handler. A handler that has not returned after 10 seconds keeps running after Ditto has rejected the peer: Ditto logged `DANGER: onConnecting callback task blocked for longer than timeout and can't be cancelled`, the next connection attempt waited until the handler returned, and a handler that never returned kept every new peer out, while peers that were already connected kept syncing. Setting `connectionRequestHandler` to `null` then did not return, and closing Ditto, which cancels the handler's coroutine, ended the app (see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)). Catch every exception in the handler, as the example below does, and return well within 10 seconds.
+> **Note:** A connection request handler that throws ends the app. In our testing on the Android emulator, the process ended with `SIGABRT` as soon as the handler threw, in every run, also when the scope passed to `DittoFactory.create` had a `CoroutineExceptionHandler` and when the app had set `Thread.setDefaultUncaughtExceptionHandler`: neither is a safety net, so catch the exception inside the handler. A handler that has not returned after 10 seconds keeps running after Ditto has rejected the peer: Ditto logged `DANGER: onConnecting callback task blocked for longer than timeout and can't be cancelled`, the next connection attempt waited until the handler returned, and a handler that never returned kept every new peer out, while peers that were already connected kept syncing. Setting `connectionRequestHandler` to `null` then did not return, and closing Ditto, which cancels the handler's coroutine, ended the app (see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)). Catch every exception in the handler, as the example below does, and return well within 10 seconds.
 
 ```kotlin
 import org.json.JSONObject
@@ -2229,7 +2237,7 @@ suspend fun exportDittoLogs(directory: File): File {
 }
 ```
 
-A support bundle (SDK 5.2+) is created with DQL and fetched like any other attachment (see [Support bundles (SDK 5.2+)](../logging-and-observability.md#support-bundles-sdk-52)):
+A support bundle is created with DQL and fetched like any other attachment (see [Support bundles](../logging-and-observability.md#support-bundles)):
 
 ```kotlin
 // ✅ GOOD: Create a support bundle and save it, for example to share it with
@@ -2494,7 +2502,7 @@ abstract class DittoStoreTest {
     protected lateinit var ditto: Ditto
     private lateinit var directory: File
 
-    /** The same parameters as the app's DittoConfig (SDK 5.2+). */
+    /** The same parameters as the app's DittoConfig. */
     protected open val systemParameters: Map<String, Any> = emptyMap()
 
     /** Creates the app's indexes, as at app startup. */
@@ -2682,18 +2690,17 @@ open class MultiPeerTest {
 
 The notes below collect what the Kotlin SDK does differently from the other SDKs, each with the observation that it is based on. Each is also described in the section where it matters.
 
-- **Note (SDK 5.1.0 and 5.2.0):** A connection request handler that throws ends the app, and one that does not return keeps new peers out, cannot be removed, and ends the app when Ditto closes; catch every exception and return quickly ([Transports and Presence in Kotlin](#transports-and-presence-in-kotlin)). See [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk).
-- **Note (SDK 5.1.0 and 5.2.0):** Observer handlers, the expiration handler, and connection request handlers run in the scope that `DittoFactory.create` received; the default scope on Android is `MainScope()`, so they run on the main thread ([In Kotlin, observer handlers run on the main thread unless DittoFactory.create gets another scope](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-on-the-main-thread-unless-dittofactorycreate-gets-another-scope)).
-- **Note (SDK 5.1.0 and 5.2.0):** `store.execute` blocks the thread of the coroutine that calls it while the query runs and while it waits for a write transaction, so many waiting writes can take every thread of `Dispatchers.IO` ([In Kotlin, store.execute blocks the thread of its caller](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-blocks-the-thread-of-its-caller), [In Kotlin, writes that wait behind a transaction each hold a thread](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-that-wait-behind-a-transaction-each-hold-a-thread)).
-- **Note (SDK 5.1.0 and 5.2.0):** `store.execute` without a handler returns `Unit`, and a result is closed when its handler returns; reading it afterwards throws `IllegalStateException` ([In Kotlin, query results are closed when the execute handler returns, and by close()](../../knowledge/observations/kotlin-sdk.md#in-kotlin-query-results-are-closed-when-the-execute-handler-returns-and-by-close)).
-- **Note (SDK 5.1.0 and 5.2.0):** A `registerObserver` handler that throws closes its observer; the SDK logs the error, and nothing reaches your code ([In Kotlin, an observer whose handler throws is closed, and the exception is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-an-observer-whose-handler-throws-is-closed-and-the-exception-is-only-logged)).
-- **Note (SDK 5.1.0 and 5.2.0):** A write through `store.execute` inside a transaction, and a read-write transaction inside another, deadlock without an exception, and `close()` then never returns ([In Kotlin, store.execute writes inside a transaction deadlock](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-writes-inside-a-transaction-deadlock), [In Kotlin, a read-write transaction inside a read-write transaction deadlocks](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-read-write-transaction-inside-a-read-write-transaction-deadlocks)).
-- **Note (SDK 5.1.0 and 5.2.0):** `close()` waits for an open transaction; `execute` calls in flight when it runs may throw although their writes were stored ([In Kotlin, close() waits for an open transaction](../../knowledge/observations/kotlin-sdk.md#in-kotlin-close-waits-for-an-open-transaction), [In Kotlin, writes in flight when close() runs are stored even when the call throws](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-in-flight-when-close-runs-are-stored-even-when-the-call-throws)).
-- **Note (SDK 5.1.0 and 5.2.0):** Opening a directory that the process already has open throws `StoreException` after about a second ([In Kotlin, opening an open directory again fails after about a second](../../knowledge/observations/kotlin-sdk.md#in-kotlin-opening-an-open-directory-again-fails-after-about-a-second)).
-- **Note (SDK 5.1.0 and 5.2.0):** Subscriptions and observers keep running after their handles are garbage-collected ([In Kotlin, garbage-collected subscriptions and observers keep running](../../knowledge/observations/kotlin-sdk.md#in-kotlin-garbage-collected-subscriptions-and-observers-keep-running)).
-- **Note (SDK 5.1.0 and 5.2.0):** A decimal that a 32-bit float holds exactly, such as `7.5`, comes back as a `FloatValue`, for which `doubleOrNull` returns `null` ([In Kotlin, a decimal that a 32-bit float holds exactly comes back as a FloatValue](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-decimal-that-a-32-bit-float-holds-exactly-comes-back-as-a-floatvalue)).
-- **Note (SDK 5.1.0 and 5.2.0):** `Date`, `Instant`, `UUID`, `BigDecimal`, and `BigInteger` cannot be passed as argument values, NaN and infinity fail the write, and a lone surrogate is stored as `?` ([Kotlin values that are not plain JSON fail or change when stored](../../knowledge/observations/kotlin-sdk.md#kotlin-values-that-are-not-plain-json-fail-or-change-when-stored)).
-- **Note (SDK 5.1.0):** Negative integers in map arguments were stored as one less ([On Kotlin SDK 5.1.0, negative integers in map arguments were stored as one less](../../knowledge/observations/kotlin-sdk.md#on-kotlin-sdk-510-negative-integers-in-map-arguments-were-stored-as-one-less)).
-- **Note (SDK 5.1.0):** On a device connected to a peer in another process, a read of `system:data_sync_info` stopped responding in 14 of 45 runs, and later reads of it and `close()` did as well; on 5.2.0, no read got stuck in 41 runs. Give each read a deadline, as `waitUntilServerHas` in [Closing Ditto in Kotlin](#closing-ditto-in-kotlin) does ([On Kotlin SDK 5.1.0, a read of system:data_sync_info could stop responding](../../knowledge/observations/kotlin-sdk.md#on-kotlin-sdk-510-a-read-of-systemdata_sync_info-could-stop-responding)).
-- **Note (SDK 5.2.0):** `login()` throws `AuthenticationException`, and an expiration handler that throws is only logged ([In Kotlin, login() throws, and a throwing expiration handler is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-login-throws-and-a-throwing-expiration-handler-is-only-logged)).
-- **Documentation:** The encryption example in the Kotlin 5.2.0 release notes calls `Ditto.open(config)`, which the Kotlin SDK does not have; use `DittoFactory.create(config)`.
+- **Note:** A connection request handler that throws ends the app, and one that does not return keeps new peers out, cannot be removed, and ends the app when Ditto closes; catch every exception and return quickly ([Transports and Presence in Kotlin](#transports-and-presence-in-kotlin)). See [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk).
+- **Note (SDK 5.3.1):** Observer handlers, the expiration handler, and connection request handlers run in the scope that `DittoFactory.create` received; the default scope on Android is `MainScope()`, so they run on the main thread ([In Kotlin, observer handlers run on the main thread unless DittoFactory.create gets another scope](../../knowledge/observations/kotlin-sdk.md#in-kotlin-observer-handlers-run-on-the-main-thread-unless-dittofactorycreate-gets-another-scope)).
+- **Note (SDK 5.3.1):** `store.execute` suspends without blocking the thread of the coroutine that calls it, also while it waits for a write transaction ([In Kotlin, store.execute suspends without blocking the thread of its caller](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-suspends-without-blocking-the-thread-of-its-caller), [In Kotlin, 200 writes can wait for an open transaction](../../knowledge/observations/kotlin-sdk.md#in-kotlin-200-writes-can-wait-for-an-open-transaction)).
+- **Note (SDK 5.3.1):** `store.execute` without a handler returns `Unit`, and a result is closed when its handler returns; reading it afterwards throws `IllegalStateException` ([In Kotlin, query results are closed when the execute handler returns, and by close()](../../knowledge/observations/kotlin-sdk.md#in-kotlin-query-results-are-closed-when-the-execute-handler-returns-and-by-close)).
+- **Note (SDK 5.3.1):** A `registerObserver` handler that throws closes its observer; the SDK logs the error, and nothing reaches your code ([In Kotlin, an observer whose handler throws is closed, and the exception is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-an-observer-whose-handler-throws-is-closed-and-the-exception-is-only-logged)).
+- **Note (SDK 5.3.1):** A write through `store.execute` inside a transaction, and a read-write transaction inside another, deadlock without an exception, and `close()` then never returns ([In Kotlin, store.execute writes inside a transaction deadlock](../../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-writes-inside-a-transaction-deadlock), [In Kotlin, a read-write transaction inside a read-write transaction deadlocks](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-read-write-transaction-inside-a-read-write-transaction-deadlocks)).
+- **Note (SDK 5.3.1):** `close()` waits for an open transaction; `execute` calls in flight when it runs may throw, and their writes are then not stored ([In Kotlin, close() waits for an open transaction](../../knowledge/observations/kotlin-sdk.md#in-kotlin-close-waits-for-an-open-transaction), [In Kotlin, writes that close() interrupts throw and are not stored](../../knowledge/observations/kotlin-sdk.md#in-kotlin-writes-that-close-interrupts-throw-and-are-not-stored)).
+- **Note (SDK 5.3.1):** Opening a directory that the process already has open throws `StoreException` after about a second ([In Kotlin, opening an open directory again fails after about a second](../../knowledge/observations/kotlin-sdk.md#in-kotlin-opening-an-open-directory-again-fails-after-about-a-second)).
+- **Note (SDK 5.3.1):** Subscriptions and observers keep running after their handles are garbage-collected ([In Kotlin, garbage-collected subscriptions and observers keep running](../../knowledge/observations/kotlin-sdk.md#in-kotlin-garbage-collected-subscriptions-and-observers-keep-running)).
+- **Note (SDK 5.3.1):** A decimal that a 32-bit float holds exactly, such as `7.5`, comes back as a `FloatValue`, for which `doubleOrNull` returns `null` ([In Kotlin, a decimal that a 32-bit float holds exactly comes back as a FloatValue](../../knowledge/observations/kotlin-sdk.md#in-kotlin-a-decimal-that-a-32-bit-float-holds-exactly-comes-back-as-a-floatvalue)).
+- **Note (SDK 5.3.1):** `Date`, `Instant`, `UUID`, `BigDecimal`, and `BigInteger` cannot be passed as argument values, NaN and infinity fail the write, and a lone surrogate is stored as `?` ([Kotlin values that are not plain JSON fail or change when stored](../../knowledge/observations/kotlin-sdk.md#kotlin-values-that-are-not-plain-json-fail-or-change-when-stored)).
+- **Note (SDK 5.3.1):** On a device connected to a peer in another process, every read of `system:data_sync_info` completed, unlike in the JavaScript and Swift SDKs ([In Kotlin, reads of system:data_sync_info kept responding](../../knowledge/observations/kotlin-sdk.md#in-kotlin-reads-of-systemdata_sync_info-kept-responding)).
+- **Note (SDK 5.3.1):** `login()` throws `AuthenticationException`, and an expiration handler that throws is only logged ([In Kotlin, login() throws, and a throwing expiration handler is only logged](../../knowledge/observations/kotlin-sdk.md#in-kotlin-login-throws-and-a-throwing-expiration-handler-is-only-logged)).
+- **Documentation:** The encryption example in the Kotlin release notes of SDK 5.2.0 calls `Ditto.open(config)`, which the Kotlin SDK does not have; use `DittoFactory.create(config)`.

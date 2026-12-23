@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0): Transaction patterns
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1): Transaction patterns
 //
 // Guide: § Transactions, § Transactions in Swift, § Transaction Rules
 //
@@ -127,10 +127,8 @@ func reserveItem(_ ditto: Ditto, itemID: String, auditID: String) async throws -
 
 // PATTERN 6: One writer instead of many concurrent writes
 
-/// ✅ GOOD: Writes go through one actor, in order. Many concurrent store.execute
-/// calls that wait for an open transaction each hold a thread of Swift's
-/// cooperative pool; once every thread waits, the transaction and every task of
-/// the process stop (14 writes on a 14-core Mac; fewer on a phone).
+/// ✅ GOOD: Writes go through one actor, and each batch is one statement: one
+/// commit instead of one per document, and errors reach the caller.
 actor OrderWriter {
     private let ditto: Ditto
 
@@ -149,7 +147,7 @@ actor OrderWriter {
 
 // PATTERN 7: Releasing Ditto off the main thread
 
-/// ✅ GOOD: Releasing the last reference to Ditto (DittoSwift 5.2.0 has no
+/// ✅ GOOD: Releasing the last reference to Ditto (DittoSwift 5.3.1 has no
 /// close()) waits in deinit until every open transaction has ended, so let the
 /// last reference go on a background task, not on the main thread.
 final class DittoOwner: @unchecked Sendable {

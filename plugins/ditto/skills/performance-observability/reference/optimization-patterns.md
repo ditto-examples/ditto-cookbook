@@ -1,4 +1,4 @@
-# Performance and Observability Reference (SDK 5.2.0)
+# Performance and Observability Reference (SDK 5.3.1)
 
 Detailed rules behind the [performance-observability skill](../SKILL.md). Everything here is extracted from the Ditto best practices guide; `§ <Heading>` cites a section of the guide in [../../guide/reference/best-practices/](../../guide/reference/best-practices/README.md) or [../../guide/reference/knowledge/](../../guide/reference/knowledge/README.md) (find it with Grep for the heading text in both directories) for full explanations and example output.
 
@@ -26,7 +26,7 @@ Detailed rules behind the [performance-observability skill](../SKILL.md). Everyt
 
 **Guide**: `§ Observing Changes`, `§ When Observers Fire`, `§ Observer Lifecycle`, `§ Choosing an observer API`, `§ Diffing Results`; each SDK page's *Store Observers*, *Observer lifecycle*, and *Backpressure in <SDK>* sections
 
-| SDK | Default observer | Backpressure (SDK 5.1+) | Release |
+| SDK | Default observer | Backpressure | Release |
 |---|---|---|---|
 | Flutter | `registerObserver` (returns `StoreObserver`; results in `changes`); none | `registerObserverV2` (automatic, follows pause/resume of `changes`: consume it with `await for`, since `listen(async ...)` does not pause it) and `registerObserverWithSignalNext` (manual), both **(Experimental)**, return `StoreObserverV2` | `cancel()` |
 | JavaScript | `registerObserver(query, handler, args)` signals when the handler **returns**; an `async` handler is not awaited | `registerObserverWithSignalNext(query, (result, signalNext) => {...}, args)` | `cancel()` |
@@ -36,17 +36,17 @@ Detailed rules behind the [performance-observability skill](../SKILL.md). Everyt
 Every SDK accepts only `SELECT` queries for observers and takes parameters as arguments. Observers never cause data to sync; pair them with a subscription.
 
 Behavior:
-- When an observer fires depends on its query (in testing with SDK 5.1.0 and 5.2.0): `SELECT *` fires on every write to a document in its result, even one that changes no value; a projection fires only when a projected value changes; an aggregate (`COUNT`, `GROUP BY`) fires on every write to the collection; writes to another collection call no observer. Project the fields a screen needs, plus `_id` (on 5.2.0, rows of a query that does not project `_id` have none).
-- A `SELECT *` observer that writes the same value to its own document is called again about every 35 ms without end; compare before writing, or use `DO UPDATE_LOCAL_DIFF`. Those guards are enough only when every device would write the same value: in testing with SDK 5.1.0 and 5.2.0, observers on two devices that each wrote their own value (with a check, with `DO UPDATE_LOCAL_DIFF`, or projecting the field) kept overwriting each other about 14 times a second per device, while the same value or a total derived from the synced document stopped after one or two writes per device. The loop of one device also called the `SELECT *` observer of another device about 28 times a second. Side effects per change (a `COUNTER` increment, an `INSERT` with a new ID, a notification) ran once on each reacting device: 20 events gave 40 increments; an `_id` derived from the event with `ON ID CONFLICT DO NOTHING` kept 20 documents. Let one device or service act, and store per-device values under per-device keys (`§ Writing from Observers`).
-- Since SDK 5.1, an observer is called at most about 30 times a second (about every 34 ms in testing), so quickly changing values skip intermediate states, also for local writes (50 awaited writes reached an observer on the same device in 4 or 5 callbacks on 5.1.0 and 5.2.0); write each value as its own document if every one matters.
+- When an observer fires depends on its query (in testing): `SELECT *` fires on every write to a document in its result, even one that changes no value; a projection fires only when a projected value changes; an aggregate (`COUNT`, `GROUP BY`) fires on every write to the collection; writes to another collection call no observer. Project the fields a screen needs, plus `_id` (rows of a query that does not project `_id` have none).
+- A `SELECT *` observer that writes the same value to its own document is called again about every 35 ms without end; compare before writing, or use `DO UPDATE_LOCAL_DIFF`. Those guards are enough only when every device would write the same value: in testing, observers on two devices that each wrote their own value (with a check, with `DO UPDATE_LOCAL_DIFF`, or projecting the field) kept overwriting each other about 14 times a second per device, while the same value or a total derived from the synced document stopped after one or two writes per device. The loop of one device also called the `SELECT *` observer of another device about 28 times a second. Side effects per change (a `COUNTER` increment, an `INSERT` with a new ID, a notification) ran once on each reacting device: 20 events gave 40 increments; an `_id` derived from the event with `ON ID CONFLICT DO NOTHING` kept 20 documents. Let one device or service act, and store per-device values under per-device keys (`§ Writing from Observers`).
+- An observer is called at most about 30 times a second (about every 34 ms in testing), so quickly changing values skip intermediate states, also for local writes (50 awaited writes reached an observer on the same device in 4 or 5 callbacks); write each value as its own document if every one matters.
 - In JavaScript, `async` callbacks of `registerObserver` overlap, and a slow callback for an older result can finish last and leave the screen stale; use `registerObserverWithSignalNext`.
-- Large result sets cost memory on every callback: an observer of 200 documents under constant updates grew the JavaScript process by about 13 to 24 KiB per callback for 10 minutes, one of a single row leveled off after about 5 minutes on 5.1.0 and 5.2.0, and cancelling stopped the growth (`§ Query Scope and Execution`).
+- Large result sets cost memory on every callback: an observer of 200 documents under constant updates grew the JavaScript process by about 13 to 24 KiB per callback for 10 minutes, one of a single row leveled off after about 5 minutes, and cancelling stopped the growth (`§ Query Scope and Execution`).
 - Flutter `registerObserver` has no backpressure: it never waits for your code.
 - Flutter: with `onChange`, events emitted before the first listener attaches are buffered; listen right after registering. `registerObserverV2` starts observing as soon as it is registered, with or without `onChange`, so listen to its `changes` right away.
 - Flutter `registerObserverV2`: while the stream is paused, Ditto stops delivering after the update that arrived at the pause; on resume, that update and the latest state are delivered. Leaving an `await for` loop cancels the subscription and the observer; `ditto.close()` does not end the loop, so cancel the observer before closing.
 - `registerObserverWithSignalNext` (and Swift `handlerWithSignalNext:`): one result, then nothing until `signalNext()`. In Flutter, do not pause or resume its stream (the SDK logs a warning).
-- An observer does not re-run its query after writes to collections it does not observe: in testing with SDK 5.1.0 and 5.2.0, 50 writes to another collection ran no observer query (SDK 5.0.3 re-ran it after about every third write), although the 5.2.0 release notes list this as a fix. According to the same release notes, observers also hold less memory between updates in 5.2. Splitting observers by collection therefore costs little (`§ On SDK 5.1.0 and 5.2.0, an observer did not re-run its query after writes to another collection`, `§ Query Scope and Execution`).
-- `ditto.store.observers` lists the uncancelled observers (in Flutter, SDK 5.2+, only those from `registerObserver`), and `ditto.store.attachmentFetchers` the active fetchers. A count that keeps growing while the user moves between screens points to an observer that is never cancelled (`§ Resource Cleanup and Shutdown`).
+- An observer does not re-run its query after writes to collections it does not observe: in testing, 50 writes to another collection ran no observer query. Splitting observers by collection therefore costs little (`§ An observer does not re-run its query after writes to another collection`, `§ Query Scope and Execution`).
+- `ditto.store.observers` lists the uncancelled observers (in Flutter, only those from `registerObserver`), and `ditto.store.attachmentFetchers` the active fetchers. A count that keeps growing while the user moves between screens points to an observer that is never cancelled (`§ Resource Cleanup and Shutdown`).
 - The differ keeps the previous result in memory, and diffing is computationally expensive; debounce updates for large or busy result sets and keep diffed queries bounded (for example, with `LIMIT`). It only accepts items produced by Ditto (in Flutter, test doubles throw an `ArgumentError`).
 
 ---|---|---|
@@ -84,7 +84,7 @@ The full widget for each SDK is in `observer-performance` in `../examples/<sdk>/
 
 ## Backpressure Example: registerObserverV2
 
-**Guide**: `§ Backpressure (SDK 5.1+)`, `§ Backpressure in Flutter`, `§ Choosing an observer API`. This example is Flutter-only; the other SDKs' backpressure code is in `observer-backpressure` in `../examples/<sdk>/` and on each SDK page.
+**Guide**: `§ Backpressure`, `§ Backpressure in Flutter`, `§ Choosing an observer API`. This example is Flutter-only; the other SDKs' backpressure code is in `observer-backpressure` in `../examples/<sdk>/` and on each SDK page.
 
 ```dart
 // ✅ GOOD: registerObserverV2 (Experimental) with await for: one update at a time.
@@ -149,14 +149,14 @@ The planner chooses indexes by rules, not by statistics. `EXPLAIN` shows these p
 | `array_contains(tags, 'x')`, `:tag IN tags` | Collection scan | Element lookups cannot use an index |
 | `SELECT COUNT(*) FROM orders` (no `WHERE`) | Count scan | Does not read documents |
 
-Do not index a field with only a few distinct values (a boolean, a two-value status) on its own: the planner uses it, and on 100,000 documents it was slower than no index (140 against 90 ms), while an index on the selective field took 21 to 27 ms and a composite `(store, status)` 17 ms (SDK 5.1.0 and 5.2.0, in testing; `§ Creating Indexes`). Measure the time after adding an index, not only the plan.
+Do not index a field with only a few distinct values (a boolean, a two-value status) on its own: the planner uses it, and on 100,000 documents it was about 1.4 times slower than no index, while a composite `(store, status)` was about 5 times faster (in testing; `§ Creating Indexes`). Measure the time after adding an index, not only the plan.
 
 Constraints (`§ Creating Indexes`, `§ Strict mode and data types`):
 - Expression, partial, and functional indexes are not supported.
 - `IF NOT EXISTS` checks only the index **name**; to change a definition, create it under a new name or drop and recreate it.
 - `DROP INDEX` requires `ON <collection>`.
-- With `DQL_STRICT_MODE` set to `true`, the planner of SDK 5.1.0 and 5.2.0 uses no secondary indexes; queries that would use an index scan fall back to a collection scan. ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions.
-- According to Ditto's documentation, only the most recently written CRDT type of a field is indexed. If the same field is written with different type declarations (for example `REGISTER` and `MAP`), an index on it can return incorrect or mis-ordered results. In our testing with SDK 5.1.0 and 5.2.0, results did not change, because queries that declared a type did not use the index; reads with different declarations did return different values. Keep type declarations consistent, and do not index fields written with more than one type.
+- With `DQL_STRICT_MODE` set to `true`, the planner uses no secondary indexes; queries that would use an index scan fall back to a collection scan. ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions.
+- According to Ditto's documentation, only the most recently written CRDT type of a field is indexed. If the same field is written with different type declarations (for example `REGISTER` and `MAP`), an index on it can return incorrect or mis-ordered results. In our testing, results did not change, because queries that declared a type did not use the index; reads with different declarations did return different values. Keep type declarations consistent, and do not index fields written with more than one type.
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_orders_city ON orders (address.city)
@@ -170,11 +170,10 @@ SELECT * FROM system:indexes WHERE collection = :collection
 
 ## Composite Indexes and Covering Scans
 
-**Guide**: `§ Composite indexes and key order (SDK 5.1+)`, `§ Covering scans`
+**Guide**: `§ Composite indexes and key order`, `§ Covering scans`
 
 - Put **equality** fields first, then the **range** or **sort** field.
 - Match the **sort direction**: with an index on `(status, total DESC)`, `WHERE status = 'open' ORDER BY total DESC` uses the index without a separate sort, while `ORDER BY total ASC` needs an extra sort step.
-- On SDK 5.1.0, do not mix `ASC` and `DESC` keys in one index: such an index skips the sort but returns the results in the wrong order, and with `LIMIT` the wrong documents. Use `(status, total)` there and accept the extra sort step. Also on 5.1.0, an indexed query that projects fields and sorts by one of them can return the rows in the wrong order (use `SELECT *` or sort in your code), and a comparison with the constant on the left (`1 < a`) can return wrong results through an index (write `a > 1`). See `§ Known Issues in SDK 5.1.0`.
 - Queries that do not constrain the leading field benefit less.
 - When a query projects only indexed fields (plus `_id`), `EXPLAIN` shows `"covering": true` and no `fetch` step.
 
@@ -189,12 +188,12 @@ SELECT _id, status FROM orders WHERE status = :status
 
 ## ADVISE
 
-**Guide**: `§ ADVISE (SDK 5.1+)`
+**Guide**: `§ ADVISE`
 
 - `ADVISE <statement>` plans but does not execute; available on Small Peers for `SELECT`, `UPDATE`, `DELETE`, `EVICT`, and `INSERT ... SELECT`.
 - The result row has `advice.suggestedIndexes` (each with `collection`, `reason`, `statement`), `advice.existingIndexes` when related indexes exist, and `advice.outcome` when there is nothing to suggest (for example `optimal indexes already exist`, `no advice available for statement`, or `no keys to advise on` when every condition applies a function to the field).
 - `ADVISE AND PROVISION` also creates the suggested indexes (`createdIndexes`, `failedIndexes`). Keep it out of production code paths.
-- For the statement below, SDK 5.1.0 and 5.2.0 suggest the same index, `(isDeleted ASC, status ASC, createdAt DESC)`, which mixes `ASC` and `DESC` keys. On 5.1.0, do not create such a suggestion as given: indexes that mix directions return the results in the wrong order there (`§ Known Issues in SDK 5.1.0`).
+- For the statement below, `ADVISE` suggests `(isDeleted ASC, status ASC, createdAt DESC)`, which matches the sort direction.
 
 ```sql
 ADVISE SELECT * FROM orders WHERE status = :status AND isDeleted = false ORDER BY createdAt DESC
@@ -227,7 +226,7 @@ The `ADVISE` statement above filters with `isDeleted = false`, which is correct 
 | `fetch` | Loads documents found by a scan |
 | `filter` | Applies the full `WHERE` condition |
 | `sort` / `limit` / `projection` | Ordering, row limit, `SELECT` list |
-| `nlJoin` | Nested-loop JOIN (SDK 5.1+) |
+| `nlJoin` | Nested-loop JOIN |
 
 In a `PROFILE` row, each operator has `#stats` (`documentsIn`, `documentsOut`, `phaseTimes`), and `times` holds `elapsed`, `parse`, and `plan`. Look for:
 - A `filter` whose `documentsIn` is much larger than its `documentsOut` (an index usually helps)
@@ -256,14 +255,14 @@ SELECT * FROM orders USE INDEX 'idx_orders_status' WHERE status = :status
 - Filter in `WHERE`, not in app code
 - Project only the fields you need (subscriptions still sync whole documents and accept only `SELECT *`)
 - Use `ORDER BY ... LIMIT` for local queries and observers that need the first rows
-- Keep query strings constant and pass values as parameters, for safety (a string built per value was not measurably slower in testing with SDK 5.0.3 to 5.2.0)
+- Keep query strings constant and pass values as parameters, for safety (a string built per value was not measurably slower in testing)
 - Prefer keyset pagination with an `_id` tie-breaker (`WHERE createdAt < :after OR (createdAt = :after AND _id < :afterId) ORDER BY createdAt DESC, _id DESC LIMIT :pageSize`) over large `OFFSET` values, which re-read and skip earlier rows
 - Use `DISTINCT` only on a few low-cardinality fields; it keeps every distinct row in memory
 - Count with `COUNT(*)` and check existence with `LIMIT 1`
 
 **❌ DON'T:**
 - Observe an entire large collection and filter or paginate in app code
-- Run one query per ID when `WHERE _id IN :ids` returns the same data (each `execute` call costs about 1.7 ms in testing with SDK 5.1.0 and 5.2.0: 500 lookups took 0.8 to 0.9 s, one `IN` query 6 to 15 ms); likewise, insert many documents with one array parameter, not one statement each (2,000 documents: about 4 s against 17 ms)
+- Run one query per ID when `WHERE _id IN :ids` returns the same data (each `execute` call has a fixed cost: in testing, 500 lookups took about 60 ms, one `IN` query 6 ms); likewise, insert many documents with one array parameter, not one statement each (2,000 documents: about 0.9 s against 22 ms)
 - Use `DISTINCT` with `_id` or `*`
 
 ```sql
@@ -276,18 +275,18 @@ SELECT DISTINCT status FROM orders ORDER BY status
 SELECT * FROM orders WHERE _id IN :ids
 ```
 
-**Counting** (`§ Counting documents`): a full-collection `COUNT(*)` is answered by a count scan (SDK 5.1+) without reading documents. Ditto's 5.1 benchmark reported about 167x faster full-collection counts and about 4.4x faster filtered counts, comparing median runtimes of SDK 5.0.3 and 5.1.0 on a single Android device (Orion O6) with one retail dataset of about 93,000 documents; results depend on device, data shape, indexes, and query mix. A filtered count still evaluates the filter, so index the filtered fields.
+**Counting** (`§ Counting documents`): a full-collection `COUNT(*)` is answered by a count scan without reading documents. A filtered count still evaluates the filter, so index the filtered fields.
 
 ---
 
 ## Long-Running Requests and Execution Model
 
-**Guide**: `§ Long-running requests (SDK 5.1+)`, `§ Query execution and the UI thread`
+**Guide**: `§ Long-running requests`, `§ Query execution and the UI thread`
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `DQL_SLOW_REQUEST_WARN_SECONDS` (SDK 5.1+) | `60` | Logs a warning with request details once a request runs this long, repeated at the same interval; `0` disables |
-| `DQL_REQUEST_TIMEOUT_SECONDS` (SDK 5.1+) | `0` (disabled) | Cancels longer requests with a timeout error (cooperative cancellation) |
+| `DQL_SLOW_REQUEST_WARN_SECONDS` | `60` | Logs a warning with request details once a request runs this long, repeated at the same interval; `0` disables |
+| `DQL_REQUEST_TIMEOUT_SECONDS` | `0` (disabled) | Cancels longer requests with a timeout error (cooperative cancellation) |
 
 ```sql
 ALTER SYSTEM SET DQL_SLOW_REQUEST_WARN_SECONDS = 10
@@ -295,7 +294,7 @@ ALTER SYSTEM SET DQL_SLOW_REQUEST_WARN_SECONDS = 10
 ALTER SYSTEM SET DQL_REQUEST_TIMEOUT_SECONDS = 30
 ```
 
-`ALTER SYSTEM` changes these values while the app runs, for example when support asks for slow-request warnings on a device in the field. System parameters are not persisted: for settings the app always needs, pass them in the system parameters of `DittoConfig` on every open (SDK 5.2+; on SDK 5.1, `ALTER SYSTEM` after every open, before sync starts). Before enabling a timeout in production, handle the resulting error for every query.
+`ALTER SYSTEM` changes these values while the app runs, for example when support asks for slow-request warnings on a device in the field. System parameters are not persisted: for settings the app always needs, pass them in the system parameters of `DittoConfig` on every open. Before enabling a timeout in production, handle the resulting error for every query.
 
 `execute` is asynchronous in every SDK; decode large results and do heavy work on the values off the UI thread. In Flutter on native platforms, `ditto.store.execute` runs on a long-lived worker isolate per `Ditto` instance, so a slow query does not block the UI isolate. `Store.experimentalSkipExecuteIsolateOffload` **(Experimental)** runs `execute` inline on the calling isolate; any slow query then blocks that isolate (usually the UI). Use it only after measuring a real throughput problem with many very small queries.
 
@@ -303,7 +302,7 @@ ALTER SYSTEM SET DQL_REQUEST_TIMEOUT_SECONDS = 30
 
 ## Avoiding Unnecessary Writes
 
-Write frequent events in batches: one document per `INSERT` topped out at about 600 documents a second and cost about 2 ms of CPU per document on both the writer and the receiver, while 50 documents per `INSERT` reached 5,000 a second at about a twelfth of the CPU per document (SDK 5.1.0 and 5.2.0, 14-core Mac; `§ Pattern 2: Append-only event documents`).
+Write frequent events in batches: one document per `INSERT` topped out at about 2,000 documents a second, while 50 documents per `INSERT` reached 5,000 a second at about an eighth of the CPU per document on the writer and a third on the receiver (14-core Mac; `§ Pattern 2: Append-only event documents`).
 
 **Guide**: `§ ON ID CONFLICT`, `§ UPDATE`, `§ Prefer field-level updates over whole-document rewrites`, `§ Assigning an object merges it`, `§ Prefer field-level updates`
 
@@ -359,10 +358,10 @@ An `UPDATE` that sets a field to its current value is still recorded as a mutati
 - Forward log events with the SDK's callback or stream (Flutter `customLogCallback`, JavaScript `setCustomLogCallback`, Kotlin `observeLogEvents()`, Swift `setCustomLogCallback(_:)`); keep the receiving code fast. In Flutter, `ditto.close()` resets `customLogCallback` to `null` for the whole process, so set it again before every `Ditto.open()` (after `Ditto.init()`).
 - Flutter: `DittoLogger.isDevtoolsLoggingEnabled = true` also sends Ditto logs to Flutter DevTools.
 - On-disk logs (debug level and above) are kept in the persistence directory of the most recently created `Ditto` instance, about 15 MB of compressed logs or 15 days of logs by default (older entries are discarded once one of these limits is reached). They rotate in files of up to 1 MB or 24 hours each, and at most 15 files are kept (`ROTATING_LOG_FILE_MAX_SIZE_MB`, `ROTATING_LOG_FILE_MAX_AGE_H`, `ROTATING_LOG_FILE_MAX_FILES_ON_DISK`); leave them at their defaults unless Ditto support advises otherwise.
-- Each write added about 1.5 KB of debug log on SDK 5.1.0 and 5.2.0 (in testing); the active file grew to 15 to 18 MB before rotating, each rotated file was about 0.6 MB compressed, and the 15 files held about 200,000 writes (about 5 hours at 10 writes a second).
+- Each write added about 1.5 KB of debug log (in testing); the active file grew to 15 to 18 MB before rotating, each rotated file was about 0.6 MB compressed, and the 15 files held about 100,000 writes (about 3 hours at 10 writes a second).
 - Retrieve on-disk logs from the Ditto Portal device dashboard or with the logger's export (Flutter `exportLogs(path)`, JavaScript and Kotlin `exportToFile(path)`, Swift `export(to:)`; gzip-compressed JSON Lines; the file must not exist and its directory must exist; returns the byte count). Use a fresh, timestamped `.jsonl.gz` path.
-- On-disk logs contain the text and argument values of this device's subscriptions and of those of directly connected devices, at every console level; document values, `execute` statements and arguments, and peer metadata did not appear (in testing with SDK 5.1.0 and 5.2.0). Do not filter subscriptions by personal data, because the logs leave the device when exported or requested.
-- Data bundles requested through the Ditto Portal include (SDK 5.1+) a `config_snapshot.json` file with the device's effective configuration.
+- On-disk logs contain the text and argument values of this device's subscriptions and of those of directly connected devices, at every console level; document values, `execute` statements and arguments, and peer metadata did not appear (in testing). Do not filter subscriptions by personal data, because the logs leave the device when exported or requested.
+- Data bundles requested through the Ditto Portal include a `config_snapshot.json` file with the device's effective configuration.
 
 ---
 
@@ -370,19 +369,19 @@ An `UPDATE` that sets a field to its current value is still recorded as a mutati
 
 **Guide**: `§ System Virtual Collections`, `§ Request diagnostics`
 
-Local only, read only, and snapshot-based. Query them with `execute`; do not register long-lived observers on `system:system_info` (they fire often even when nothing changed: every 500 ms in SDK 5.1.0, and in testing with 5.2.0 about twice per second, mostly with identical results), or observers on `system:data_sync_info` in many places (with SDK 5.1.0 an idle observer fired only when the rows changed; older Ditto documentation described a 500 ms interval, so do not rely on either behavior). For live sync status, use a single observer with a trivial callback, as shown in `§ Monitoring Sync Status`.
+Local only, read only, and snapshot-based. Query them with `execute`; do not register long-lived observers on `system:system_info` (they fire often even when nothing changed: in testing about twice per second, mostly with identical results), or observers on `system:data_sync_info` in many places (how often they fire is not settled). For live sync status, use a single observer with a trivial callback, as shown in `§ Monitoring Sync Status`.
 
 | Collection | Purpose |
 |---|---|
 | `system:system_info` | Key/value rows: SDK version, database ID, storage usage, subscriptions, log settings, non-default parameters |
 | `system:indexes` | Indexes on this device |
-| `system:data_sync_info` | One row per sync connection. `sync_session_status` stays `"Connected"` for about 73 s after a disconnect (SDK 5.1.0 and 5.2.0); use presence for live connectivity |
+| `system:data_sync_info` | One row per sync connection. `sync_session_status` stays `"Connected"` for about 73 s after a disconnect; use presence for live connectivity |
 | `system:active_requests` | DQL requests executing now |
-| `system:request_history` | Recently completed requests matching the history qualifiers (in memory). **Note (SDK 5.2.0):** with the default qualifiers, only queries of about 10 seconds or more were recorded in testing (5.1.0 recorded queries of 3 seconds); set `DQL_REQUEST_HISTORY_QUALIFIERS` to `{'threshold': 1000}` to record faster ones. **Note (SDK 5.1.0 and 5.2.0):** setting the qualifiers merges into the current ones, and `RESET` and `SET ... TO DEFAULT` leave them in effect until Ditto is opened again, so name each qualifier you change back (`§ Request diagnostics`) |
+| `system:request_history` | Recently completed requests matching the history qualifiers (in memory). **Note:** with the default qualifiers, only queries of about 10 seconds or more were recorded in testing; set `DQL_REQUEST_HISTORY_QUALIFIERS` to `{'threshold': 1000}` to record faster ones. Setting the qualifiers merges into the current ones; `RESET` restores the defaults (`§ Request diagnostics`) |
 | `system:shared_statements` | Prepared-statement cache with execution statistics |
-| `system:metrics` | SDK metrics; disabled by default, and enabled only at startup (see the parameter below). SDK 5.2 adds query metrics (`ditto.query.requests`, `ditto.query.failed`, `ditto.query.execution_time`), `ditto.store.observer.retained_bytes`, `ditto.store.database.sync_degraded_document_count`, SQLite WAL values, and transport counters |
-| `system:sync_degradations` (SDK 5.2+) | Documents whose sync is degraded on this device, with the reason (currently `documentTooBig`, see `§ Document Size Limits`). Include it in diagnostics so that a document that stopped syncing is found before a user reports it |
-| `system:support_bundles` (SDK 5.2+) | Support bundles stored on this device (see [Support Bundles](#support-bundles)) |
+| `system:metrics` | SDK metrics; disabled by default, and enabled only at startup (see the parameter below). They include query metrics (`ditto.query.requests`, `ditto.query.failed`, `ditto.query.execution_time`), `ditto.store.observer.retained_bytes`, `ditto.store.database.sync_degraded_document_count`, SQLite WAL values, and transport counters |
+| `system:sync_degradations` | Documents whose sync is degraded on this device, with the reason (currently `documentTooBig`, see `§ Document Size Limits`). Include it in diagnostics so that a document that stopped syncing is found before a user reports it |
+| `system:support_bundles` | Support bundles stored on this device (see [Support Bundles](#support-bundles)) |
 
 ```sql
 SELECT key, value FROM system:system_info WHERE namespace = 'logs'
@@ -393,11 +392,11 @@ SELECT _id, text, state, times FROM system:active_requests
 
 SELECT * FROM system:sync_degradations
 
--- SQLite write-ahead log (SDK 5.2+): wal_current_size_bytes, wal_peak_size_bytes, ...
+-- SQLite write-ahead log: wal_current_size_bytes, wal_peak_size_bytes, ...
 SELECT key, value FROM system:system_info WHERE namespace = 'backend_sqlite3'
 ```
 
-The last query reads the WAL values. Since SDK 5.2, Small Peers keep the WAL in check and reclaim free disk space automatically, and Ditto logs a warning when the WAL grows past `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` (1 GiB by default); the usual cause is a read transaction that stays open for a long time (`§ Monitoring Storage`).
+The last query reads the WAL values. Small Peers keep the WAL in check and reclaim free disk space automatically, and Ditto logs a warning when the WAL grows past `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` (1 GiB by default); the usual cause is a read transaction that stays open for a long time (`§ Monitoring Storage`).
 
 ---
 
@@ -407,14 +406,14 @@ The last query reads the WAL values. Since SDK 5.2, Small Peers keep the WAL in 
 
 | Parameter | Default | Purpose |
 |---|---|---|
-| `DQL_STRICT_MODE` | `false` | When `true`, the planner (5.1.0 and 5.2.0) uses no secondary index scans |
-| `DQL_SLOW_REQUEST_WARN_SECONDS` (SDK 5.1+) | `60` | Slow-request warning threshold; `0` disables |
-| `DQL_REQUEST_TIMEOUT_SECONDS` (SDK 5.1+) | `0` | Request timeout; `0` disables |
-| `DQL_REQUEST_HISTORY_SIZE` | `128` (`4096` in 5.1) | Entries kept in `system:request_history`; set it explicitly if your diagnostics read more of the history |
+| `DQL_STRICT_MODE` | `false` | When `true`, the planner uses no secondary index scans |
+| `DQL_SLOW_REQUEST_WARN_SECONDS` | `60` | Slow-request warning threshold; `0` disables |
+| `DQL_REQUEST_TIMEOUT_SECONDS` | `0` | Request timeout; `0` disables |
+| `DQL_REQUEST_HISTORY_SIZE` | `128` | Entries kept in `system:request_history`; set it explicitly if your diagnostics read more of the history |
 | `DQL_DEFAULT_DIRECTIVES` | `{}` | Default directives for every statement |
-| `METRICS_EXPORTER_VIRTUAL_COLLECTION_ENABLED` | `false` | Enables `system:metrics`; read only at startup, so `ALTER SYSTEM` after `Ditto.open` has no effect. Pass it in `DittoConfig.systemParameters` (SDK 5.2+) or set the environment variable `DITTO_METRICS_EXPORTER_VIRTUAL_COLLECTION_ENABLED=true` before the process starts (both verified with the JavaScript SDK on Node.js). Once enabled, it stays enabled for every `Ditto` instance in the process |
-| `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` (SDK 5.2+) | `1073741824` (1 GiB) | WAL size above which Ditto logs a warning |
-| `SUPPORT_BUNDLE_REQUEST_RATE` / `SUPPORT_BUNDLE_REQUEST_TIMEOUT` / `SUPPORT_BUNDLE_RETENTION_LIMIT` (SDK 5.2+) | `3` / `30` / `10` | Support bundle requests per rolling 10 minutes (`0` turns bundles off), seconds per bundle, and bundles kept |
+| `METRICS_EXPORTER_VIRTUAL_COLLECTION_ENABLED` | `false` | Enables `system:metrics`; read only at startup, so `ALTER SYSTEM` after `Ditto.open` has no effect. Pass it in `DittoConfig.systemParameters` or set the environment variable `DITTO_METRICS_EXPORTER_VIRTUAL_COLLECTION_ENABLED=true` before the process starts (both verified with the JavaScript SDK on Node.js). Once enabled, it stays enabled for every `Ditto` instance in the process |
+| `BACKEND_SQLITE3_WAL_SIZE_THRESHOLD_BYTES` | `1073741824` (1 GiB) | WAL size above which Ditto logs a warning |
+| `SUPPORT_BUNDLE_REQUEST_RATE` / `SUPPORT_BUNDLE_REQUEST_TIMEOUT` / `SUPPORT_BUNDLE_RETENTION_LIMIT` | `3` / `30` / `10` | Support bundle requests per rolling 10 minutes (`0` turns bundles off), seconds per bundle, and bundles kept |
 
 ```sql
 SHOW ALL LIKE 'dql_slow%'
@@ -422,15 +421,15 @@ SHOW ALL LIKE 'dql_slow%'
 ALTER SYSTEM RESET DQL_SLOW_REQUEST_WARN_SECONDS
 ```
 
-Settings are not persisted. Pass the ones your app always needs in the system parameters of `DittoConfig` on every open (SDK 5.2+), and use `ALTER SYSTEM` for changes while the app runs; on SDK 5.1, run `ALTER SYSTEM` after every open, before sync starts (`§ Applying System Parameters`, `§ Applying parameters at startup`). Example: `logging-configuration-good` in `../examples/<sdk>/` (Flutter: `appSystemParameters` and `logNonDefaultParameters`).
+Settings are not persisted. Pass the ones your app always needs in the system parameters of `DittoConfig` on every open, and use `ALTER SYSTEM` for changes while the app runs (`§ Applying System Parameters`, `§ Applying parameters at startup`). Example: `logging-configuration-good` in `../examples/<sdk>/` (Flutter: `appSystemParameters` and `logNonDefaultParameters`).
 
 ---
 
 ## Support Bundles
 
-**Guide**: `§ Support bundles (SDK 5.2+)`
+**Guide**: `§ Support bundles`
 
-A support bundle packages the device's on-disk logs, its effective configuration, and runtime telemetry into one `tar` archive for Ditto support. Since SDK 5.2, the app can create one on the device with DQL, without a connection to Ditto Server (native platforms only, not the Web), for example from an admin screen or a "Send diagnostics" button:
+A support bundle packages the device's on-disk logs, its effective configuration, and runtime telemetry into one `tar` archive for Ditto support. The app can create one on the device with DQL, without a connection to Ditto Server (native platforms only, not the Web), for example from an admin screen or a "Send diagnostics" button:
 
 ```sql
 EXECUTE FUNCTION system_request_support_bundle({'metadata': {'requested_by': 'support'}})

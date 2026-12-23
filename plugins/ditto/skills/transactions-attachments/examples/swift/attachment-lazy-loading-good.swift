@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0, SwiftUI): Lazy attachment loading
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1, SwiftUI): Lazy attachment loading
 //
 // Guide: § Fetching Attachments, § Attachments in Swift
 //

@@ -61,7 +61,7 @@ INLINE_CODE = re.compile(r"(`+)(.+?)\1")
 # not recognized; the repository uses neither.
 LINK = re.compile(r"!?\[(?:[^\]\\]|\\.)*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
-# A heading may be cited without its trailing label, such as "(SDK 5.1+)".
+# A heading may be cited without its trailing label, such as "".
 LABEL = re.compile(r" \([^)]*\)$")
 
 # `§ Heading` in backticks, or § Heading up to a delimiter in plain text.

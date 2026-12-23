@@ -1,6 +1,6 @@
 # Ditto Security Reference
 
-Security model, production authentication, small-peers-only deployments, permissions, certificate revocation, incoming connections, input validation, data at rest, and webhooks for Ditto SDK 5.2.0, for every SDK. Copied from `§ Security` in `../../guide/reference/best-practices/security.md`; the code for each SDK is on its page in `../../guide/reference/best-practices/platforms/`, linked from each section.
+Security model, production authentication, small-peers-only deployments, permissions, certificate revocation, incoming connections, input validation, data at rest, and webhooks for Ditto SDK 5.3.1, for every SDK. Copied from `§ Security` in `../../guide/reference/best-practices/security.md`; the code for each SDK is on its page in `../../guide/reference/best-practices/platforms/`, linked from each section.
 
 ## Security Model Overview
 
@@ -9,9 +9,8 @@ Security model, production authentication, small-peers-only deployments, permiss
 | Peer identity | Each authenticated peer holds a certificate issued for its identity. With a shared key, each peer issues a self-signed certificate with the shared private key. |
 | Encryption in transit | TLS 1.3 between peers (mutual TLS) and TLS between peers and Ditto Server. **Exception:** small-peers-only without a private key has no secret: peers do not authenticate each other, and the SDK documents the mode as unencrypted (see [Small-Peers-Only Deployments](../../guide/reference/best-practices/security.md#small-peers-only-deployments)). |
 | Authorization | Read and write permissions returned by your authentication webhook, enforced by Ditto Server and by every participating device. |
-| Revocation | Certificates issued to server-authenticated peers can be revoked centrally (SDK 5.1+). |
-| Data at rest | Encrypted with an app-provided key on Swift and Kotlin (SDK 5.2+). On Flutter, JavaScript, and the other SDKs, not encrypted by Ditto: rely on OS protections and application-level encryption (see [Data at Rest](../../guide/reference/best-practices/security.md#data-at-rest)). |
-
+| Revocation | Certificates issued to server-authenticated peers can be revoked centrally. |
+| Data at rest | Encrypted with an app-provided key on JavaScript (not in browsers), Kotlin, and Swift. On Flutter and the other SDKs, not encrypted by Ditto: rely on OS protections and application-level encryption (see [Data at Rest](../../guide/reference/best-practices/security.md#data-at-rest)). |
 
 ## Authentication in Production
 
@@ -35,7 +34,6 @@ For production apps with real users, connect to Ditto Server and authenticate th
 
 The client-side setup (expiration handler, `login`, `AuthResponse.exception`, `logout`) is described in [Authentication](../../guide/reference/best-practices/setup-and-lifecycle.md#authentication).
 
-
 ## Small-Peers-Only Deployments
 
 Small-peers-only with a private key lets devices sync without Ditto Server, for example in air-gapped or closed networks. All peers share one private key and trust any peer that holds it.
@@ -54,7 +52,6 @@ Small-peers-only with a private key lets devices sync without Ditto Server, for 
 **Why:** Shared-key mode has no per-user identity. Every holder of the key has full access, individual devices cannot be revoked, and a leaked key compromises the whole deployment. If you need per-user access control or revocation, use a server connection with an authentication webhook.
 
 The code that reads the key and the license token from secure provisioning, and the mistake of opening without a key: [DittoConfig in Flutter](../../guide/reference/best-practices/platforms/flutter.md#dittoconfig-in-flutter) · [JavaScript](../../guide/reference/best-practices/platforms/javascript.md#dittoconfig-in-javascript) · [Kotlin](../../guide/reference/best-practices/platforms/kotlin.md#dittoconfig-in-kotlin) · [Swift](../../guide/reference/best-practices/platforms/swift.md#dittoconfig-in-swift).
-
 
 ## Permissions
 
@@ -123,8 +120,7 @@ Ditto's [data authorization documentation](https://docs.ditto.live/sdk/latest/au
 
 The optional `identityServiceMetadata` returned by your webhook is signed and shared with every peer in the mesh, not only with directly connected peers (for example, through presence and connection requests). Keep it small, and never put in it secrets or personal data that other peers should not see. The same applies to peer metadata you set through presence (see [Presence](../../guide/reference/best-practices/setup-and-lifecycle.md#presence)).
 
-
-## Certificate Revocation (SDK 5.1+)
+## Certificate Revocation
 
 With server authentication, you can revoke the certificates of users or devices that should lose access, for example after offboarding or when a device is lost. Revocations are created through the Ditto Server HTTP API with a filter on `userID` or `identityServiceMetadata` fields, signed, and propagated from Ditto Server to Small Peers and from peer to peer. Each peer verifies the revocation, refuses new connections from revoked peers, and drops existing ones.
 
@@ -145,22 +141,20 @@ SHOW PEER_CERTIFICATE_REVOCATION_CHECK_ENABLED
 
 See the [revocations documentation](https://docs.ditto.live/cloud/revocations) for the HTTP API.
 
-
 ## Controlling Incoming Connections
 
 **Use a connection request handler only as an additional filter on top of permissions: decide within a few seconds, and catch every error and deny explicitly: what an uncaught error does differs by SDK.** You can decide per connection whether to accept a peer, for example based on the signed `identityServiceMetadata`. The handler must return `allow` or `deny`. A handler that does not respond within about 10 seconds denies the connection, so keep it fast.
 
-In our testing with SDK 5.1.0 and 5.2.0, the handler behaved as follows (see [A denied peer retries at the retry interval](../../guide/reference/knowledge/observations/connections-and-presence.md#a-denied-peer-retries-at-the-retry-interval)):
+In our testing, the handler behaved as follows (see [A denied peer retries at the retry interval](../../guide/reference/knowledge/observations/connections-and-presence.md#a-denied-peer-retries-at-the-retry-interval)):
 - **Both directions:** the handler runs not only for incoming connections but also for connections that this device initiates, and `deny` blocks those too.
 - **New connections only:** switching the handler to `deny` does not drop existing connections. Removing the handler lets peers in again.
 - **Retries:** a denied peer retries at its connection retry interval (`connect.retryInterval` of the transport configuration, 5 seconds by default in every SDK), so the handler runs again at that interval for each rejected peer. The rejected peer gets no API signal; only an error appears in its log.
-- **Errors and slow answers:** Ditto waits 10 seconds for the handler and then rejects the peer; a later `allow` does not let it in. A handler that throws is denied at once in Flutter, rejected after the 10 seconds in JavaScript, and **ends the app** in Kotlin, where a handler that does not answer keeps new peers out, cannot be removed, and ends the app when Ditto closes (connected peers keep syncing); the Swift handler cannot throw (in testing with SDK 5.1.0 and 5.2.0, `§ A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK`). Catch every error, return `deny` explicitly, and answer well within 10 seconds.
+- **Errors and slow answers:** Ditto waits 10 seconds for the handler and then rejects the peer; an `allow` that comes later does not let it in. What a handler that throws does depends on the SDK: in our testing, Flutter denied at once when the handler threw or its `Future` failed, JavaScript treated a handler that threw or rejected like one that never answers (rejected, after 10 seconds at the latest), and in Kotlin a handler that threw **ended the app**, while one that did not answer kept every new peer out, could not be removed (setting the handler to `null` did not return), and closing Ditto while it was still pending ended the app; peers that were already connected kept syncing. The Swift handler cannot throw. Catch every error, return `deny` explicitly, and answer well within 10 seconds (see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../guide/reference/knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)).
 - **Small-peers-only mode:** `identityServiceMetadata` is always empty, because there is no authentication webhook. `peerMetadata` is available, but each peer sets its own, so it is not a security check.
 
 A handler that accepts only peers whose signed metadata belongs to this store, and denies at once on any error: [Transports and Presence in Flutter](../../guide/reference/best-practices/platforms/flutter.md#transports-and-presence-in-flutter) · [JavaScript](../../guide/reference/best-practices/platforms/javascript.md#transports-and-presence-in-javascript) · [Kotlin](../../guide/reference/best-practices/platforms/kotlin.md#transports-and-presence-in-kotlin) · [Swift](../../guide/reference/best-practices/platforms/swift.md#transports-and-presence-in-swift).
 
 `global.syncGroup` in the transport configuration is an optimization, not a security boundary.
-
 
 ## Input Validation and Query Parameters
 
@@ -172,7 +166,7 @@ Ditto collections are schema-free, so the application is responsible for validat
 - Treat documents received from other peers as untrusted input when you render or process them.
 
 **❌ DON'T:**
-- Filter subscriptions by personal data or secrets, such as an email address. The subscription query and its arguments go to directly connected devices, and both devices write them to their on-disk logs (see [On-disk logs and exporting them](../../guide/reference/best-practices/logging-and-observability.md#on-disk-logs-and-exporting-them) and [Subscription queries and arguments appear in other devices' logs](../../guide/reference/knowledge/observations/configuration-and-diagnostics.md#subscription-queries-and-arguments-appear-in-other-devices-logs)). Filter by IDs that mean nothing on their own.
+- Filter subscriptions by personal data or secrets, such as an email address. The subscription query and its arguments go to directly connected devices, and both devices write them to their on-disk logs (see [On-disk logs and exporting them](../../guide/reference/best-practices/logging-and-observability.md#on-disk-logs-and-exporting-them) and [Subscription arguments and document IDs appear in the logs of other devices](../../guide/reference/knowledge/observations/configuration-and-diagnostics.md#subscription-arguments-and-document-ids-appear-in-the-logs-of-other-devices)). Filter by IDs that mean nothing on their own.
 - Build DQL strings by interpolating user input. In our testing, the input `nobody' OR '1'='1` embedded as a string literal made a `SELECT` return every document and a `DELETE` delete every document; passed as an argument, it matched none (see [User input embedded in a statement changes what it matches](../../guide/reference/knowledge/observations/dql-behavior.md#user-input-embedded-in-a-statement-changes-what-it-matches)).
 
 ```sql
@@ -186,12 +180,11 @@ How each SDK passes arguments, and what interpolated input does to a statement: 
 
 **Why:** Parameters keep values separate from the query text, so input cannot change the meaning of a statement. See [Parameters and Literals](../../guide/reference/best-practices/dql.md#parameters-and-literals).
 
-
 ## Data at Rest
 
-**On Swift and Kotlin (SDK 5.2+), encrypt the local store with `DittoConfig.encryptionKey`; on Flutter and the other SDKs, rely on OS protection and encrypt sensitive values in your app.** Since SDK 5.2, the **Swift and Kotlin** SDKs can encrypt the local store, including attachments, with a 32-byte key that your app generates and passes in `DittoConfig.encryptionKey` on every open. Ditto does not store or manage the key: keep it outside the persistence directory, in the Keychain or the Android Keystore. Ditto does not convert an existing store in place, so switching between encrypted and unencrypted storage means deleting the local store (`Ditto.deleteStore` or `DittoFactory.deleteStore`) and syncing it again. The **Flutter**, JavaScript, and other SDKs do not encrypt the local database at rest, and have no API to enable it; see the [encryption at rest documentation](https://docs.ditto.live/sdk/latest/sync/encryption-at-rest).
+**On JavaScript (Node.js, Electron, and React Native), Kotlin, and Swift, encrypt the local store with `DittoConfig.encryptionKey`; on Flutter and in browsers, rely on OS protection and encrypt sensitive values in your app.** The encryption covers the local store, including attachments, and uses a 32-byte key that your app generates and passes on every open. Ditto does not store or manage the key: keep it outside the persistence directory, in the Keychain, the Android Keystore, or the secure storage of your platform. Ditto does not convert an existing store in place and cannot change its key, so switching between encrypted and unencrypted storage means deleting the local store (`Ditto.deleteStore`, in Kotlin `DittoFactory.deleteStore`) and syncing it again. The Flutter SDK does not encrypt the local database at rest; see the [encryption at rest documentation](https://docs.ditto.live/sdk/latest/sync/encryption-at-rest).
 
-Every SDK reports a typed error when a store cannot be opened for an encryption reason, with a reason such as a required, unexpected, or invalid key, an unsupported scheme, or corrupt metadata (see [DittoConfig in Kotlin](../../guide/reference/best-practices/platforms/kotlin.md#dittoconfig-in-kotlin) and [DittoConfig in Swift](../../guide/reference/best-practices/platforms/swift.md#dittoconfig-in-swift)).
+Every SDK reports a typed error when a store cannot be opened for an encryption reason, with a reason such as a required, unexpected, or invalid key, an unsupported scheme, or corrupt metadata (see [DittoConfig in JavaScript](../../guide/reference/best-practices/platforms/javascript.md#dittoconfig-in-javascript), [DittoConfig in Kotlin](../../guide/reference/best-practices/platforms/kotlin.md#dittoconfig-in-kotlin), and [DittoConfig in Swift](../../guide/reference/best-practices/platforms/swift.md#dittoconfig-in-swift)).
 
 The rest of this section applies wherever Ditto does not encrypt the store.
 
@@ -203,10 +196,9 @@ The rest of this section applies wherever Ditto does not encrypt the store.
 **❌ DON'T:**
 - Assume that apps installed from a public app store run on devices with encryption enabled; your app cannot enforce it.
 - Store secrets such as tokens or keys in Ditto documents.
-- Rely on `DELETE` or `EVICT` to remove values from the device. **Note (SDK 5.1.0 and 5.2.0):** in our testing, most deleted and evicted values could still be read from the store's database files after Ditto was closed, and they probably remain until the space is reused or reclaimed (see [Most deleted and evicted values remain in the database files](../../guide/reference/knowledge/observations/storage-and-deletion.md#most-deleted-and-evicted-values-remain-in-the-database-files)). To remove data from a device for sure, for example when a user logs out of a shared device (see [Switching users on a shared device](../../guide/reference/best-practices/setup-and-lifecycle.md#switching-users-on-a-shared-device)), close Ditto and delete the persistence directory (`deleteStore` in Swift and Kotlin), or encrypt the values in your app.
+- Rely on `DELETE` or `EVICT` to remove values from the device. **Note (SDK 5.3.1):** in our testing, most deleted and evicted values could still be read from the store's database files after Ditto was closed, and they probably remain until the space is reused or reclaimed (see [Most deleted and evicted values remain in the database files](../../guide/reference/knowledge/observations/storage-and-deletion.md#most-deleted-and-evicted-values-remain-in-the-database-files)). To remove data from a device for sure, for example when a user logs out of a shared device (see [Switching users on a shared device](../../guide/reference/best-practices/setup-and-lifecycle.md#switching-users-on-a-shared-device)), close Ditto and delete the persistence directory (`deleteStore` in Swift and Kotlin), or encrypt the values in your app.
 
 In Flutter Web apps, data is kept in memory only and is not written to disk.
-
 
 ## Webhook Security
 
@@ -218,7 +210,6 @@ Your authentication webhook decides who can access your data, so protect it like
 - Accept any of the `v1` signatures during secret rotation, and rotate secrets periodically.
 
 See the [webhook security documentation](https://docs.ditto.live/cloud/webhook-security) for reference implementations.
-
 
 ## Security Checklist
 
@@ -232,7 +223,7 @@ See the [webhook security documentation](https://docs.ditto.live/cloud/webhook-s
 - Always use a `privateKey` in small-peers-only deployments, and provision it securely.
 - Decide which devices accept connections from other devices. A device that only sets `connect.tcpServers` also listens on all interfaces; bind `listen.tcp` to `127.0.0.1` where it must not (see [Transport Configuration](../../guide/reference/best-practices/setup-and-lifecycle.md#transport-configuration) and [A device that only connects over TCP also listens for TCP connections](../../guide/reference/knowledge/observations/connections-and-presence.md#a-device-that-only-connects-over-tcp-also-listens-for-tcp-connections)).
 - Validate input and pass all values as DQL parameters.
-- Protect sensitive data at rest: with `DittoConfig.encryptionKey` on Swift and Kotlin (SDK 5.2+), and elsewhere with OS protections and application-level encryption.
+- Protect sensitive data at rest: with `DittoConfig.encryptionKey` on JavaScript, Kotlin, and Swift, and elsewhere with OS protections and application-level encryption.
 - Verify webhook signatures.
 
 **❌ DON'T:**

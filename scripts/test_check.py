@@ -23,12 +23,12 @@ def write(root: Path, relative: str, text: str) -> Path:
 class SlugifyTest(unittest.TestCase):
     def test_matches_github_anchors(self):
         cases = {
-            "Known Issues in SDK 5.1.0": "known-issues-in-sdk-510",
-            "Multicast (Beta) (SDK 5.1+)": "multicast-beta-sdk-51",
+            "Changes in SDK 5.3": "changes-in-sdk-53",
+            "Encryption (Beta) (SDK 5.3+)": "encryption-beta-sdk-53",
             "What Is Ditto?": "what-is-ditto",
             "Ditto.open, Ditto.openSync, and Ditto.init": "dittoopen-dittoopensync-and-dittoinit",
             "Pattern 1: Schema version in a composite `_id`": "pattern-1-schema-version-in-a-composite-_id",
-            "INSERT ... SELECT (SDK 5.1+)": "insert--select-sdk-51",
+            "INSERT ... SELECT (SDK 5.3+)": "insert--select-sdk-53",
             "✅ DO": "-do",
             "Café au lait": "café-au-lait",
         }

@@ -1,11 +1,11 @@
-// Recommended store observer patterns for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Recommended store observer patterns for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // A model object owns each observer: it registers the observer when the screen
 // appears, copies plain values out of each result, and cancels the observer
 // when the screen goes away and in deinit. registerObserver(query:arguments:
 // deliverOn:handler:) delivers on the main queue by default, and the handler
 // cannot throw. The method is @discardableResult, but a dropped
-// DittoStoreObserver keeps running (Note (SDK 5.1.0 and 5.2.0)): keep it and
+// DittoStoreObserver keeps running (Note (SDK 5.3.1)): keep it and
 // call cancel().
 //
 // Observers read the local store only. Pair them with a long-lived
@@ -216,9 +216,9 @@ struct OrdersScreen: View {
 }
 
 /// ✅ GOOD: An observer owned by a non-UI object, delivered on its own serial
-/// queue, released with stop(). The observed JOIN (SDK 5.1+) fires when either
+/// queue, released with stop(). The observed JOIN fires when either
 /// collection changes. Project the keys of each row (o._id AS orderId): on SDK
-/// 5.2.0, joined rows carry no _id of their own. Subscribe to both collections
+/// 5.3.1, joined rows carry no _id of their own. Subscribe to both collections
 /// separately.
 final class OpenOrdersWithCustomers: @unchecked Sendable {
     private var observer: DittoStoreObserver?

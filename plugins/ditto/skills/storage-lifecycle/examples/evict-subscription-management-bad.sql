@@ -1,7 +1,7 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- EVICT anti-patterns. Every sequence below runs, but defeats the purpose of
--- eviction or, on SDK 5.1.0, removes nothing.
+-- eviction.
 --
 -- Guide: § EVICT
 --        § Eviction frequency
@@ -54,23 +54,12 @@ SELECT * FROM orders WHERE createdAt >= :cutoff
 
 -- ❌ BAD: Running the eviction each time a screen opens. Each eviction
 -- triggers a resync with every connected peer, and evicting on every screen
--- visit overloads them. (SDK 5.1+) Ditto logs a warning when post-eviction
+-- visit overloads them. Ditto logs a warning when post-eviction
 -- cleanup runs too frequently.
 -- ✅ FIX: Evict on a schedule, at most about once per day.
 
 -- ============================================================================
--- ❌ Anti-pattern 5: USE IDS without WHERE while devices run SDK 5.1.0
--- ============================================================================
-
--- ❌ BAD where any device still runs SDK 5.1.0: there it completes without an
--- error but evicts nothing (SDK 5.2.0 evicts the listed documents; see
--- § Known Issues in SDK 5.1.0).
--- ✅ FIX: `EVICT FROM orders WHERE _id IN :ids`, which works on every release.
--- Arguments: {"ids": ["order-1", "order-2"]}
-EVICT FROM orders USE IDS LIST :ids
-
--- ============================================================================
--- ❌ Anti-pattern 6: Losing the subscription reference
+-- ❌ Anti-pattern 5: Losing the subscription reference
 -- ============================================================================
 
 -- ❌ BAD: Registering a subscription without keeping the returned object.

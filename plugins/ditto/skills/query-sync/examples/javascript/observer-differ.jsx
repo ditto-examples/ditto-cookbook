@@ -1,10 +1,10 @@
-// Diffing observer results with Differ in Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Diffing observer results with Differ in Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // An observer delivers the complete result every time. new Differ().diff(items)
 // compares it with the items passed to the same Differ before and returns
 // insertions, deletions, and updates (arrays of indexes) and moves
 // ({ from, to }). Facts:
-// - Items are identified by _id, so project _id (on SDK 5.2.0, rows of a query
+// - Items are identified by _id, so project _id (on SDK 5.3.1, rows of a query
 //   that does not project _id have none).
 // - The first diff() reports every item as an insertion.
 // - Deletions index the OLD list; insertions and updates index the NEW list.

@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Attachment fetch timeouts
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Attachment fetch timeouts
 //
 // Guides: § Fetching Attachments
 //         § Availability
@@ -6,9 +6,9 @@
 // Ditto has no fetch timeout and no "not available" event. While no
 // reachable peer can deliver the blob, the fetch simply makes no progress.
 // (According to the 5.2.0 release notes, a fetch of an attachment that no
-// document references anymore now ends with AttachmentFetchEventDeleted, but
-// in testing such fetches stayed pending on 5.2.0 as well; keep the stall
-// timeout on every release.)
+// document references anymore ends with AttachmentFetchEventDeleted, but in
+// testing on 5.3.1, a fetch that was already waiting stayed pending; keep the
+// stall timeout.)
 //
 // PATTERNS DEMONSTRATED:
 // 1. ✅ Stall timeout: restart a timer on every progress event

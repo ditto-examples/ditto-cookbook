@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0, React 19): Thumbnail pattern
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1, React 19): Thumbnail pattern
 //
 // Lists of photos should not download full-size images. Store a small
 // thumbnail attachment next to the full-size one, fetch only thumbnails in

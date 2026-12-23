@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Flutter package ditto_live)
+// Ditto SDK: 5.3.1 (Flutter package ditto_live)
 //
 // UUIDs, display numbers, and fixed-precision UTC timestamps in Dart
 //

@@ -5,11 +5,11 @@ description: "Designs CRDT-safe Ditto documents, covering merge behavior, maps v
 
 # Ditto Data Modeling
 
-How to shape Ditto documents so concurrent offline edits merge correctly. Targets Ditto SDK 5.2.0 with the default `DQL_STRICT_MODE = false`; the rules are the same in every SDK.
+How to shape Ditto documents so concurrent offline edits merge correctly. Targets Ditto SDK 5.3.1 with the default `DQL_STRICT_MODE = false`; the rules are the same in every SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. DQL examples: `examples/*.sql` (every SDK); API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -92,7 +92,7 @@ Local write semantics on an existing object `{"a": 1, "b": 2}`:
 **✅ DO**:
 - Pass a variable key as data: `INSERT INTO orders DOCUMENTS (:patch) ON ID CONFLICT DO UPDATE_LOCAL_DIFF` with `patch = {'_id': orderId, 'items': {itemId: item}}`. Parameters bind values, not paths (`items[:key]` is a parser error).
 - Remove an entry with ``UNSET items.`<key>` `` only after validating the key against a strict pattern (for example, a UUID).
-- Mark entries removed (`removed = true`) when concurrent edits are likely; readers skip entries whose required fields are missing or `null`. **Note (SDK 5.1.0 and 5.2.0)**: a removal does not win over a concurrent edit; the entry stays with only the edited fields (removal first) or with them `null` (removal later).
+- Mark entries removed (`removed = true`) when concurrent edits are likely; readers skip entries whose required fields are missing or `null`. **Note (SDK 5.3.1)**: a removal does not win over a concurrent edit; the entry stays with only the edited fields (removal first) or with them `null` (removal later).
 - Move an entry by writing only its `position`, between its new neighbors; renumbering all entries loses a concurrent reorder.
 - Convert an array to a map as soon as more than one device writes it, into a **new field** (`lineItems` next to `items`, in stages).
 
@@ -112,9 +112,9 @@ Local write semantics on an existing object `{"a": 1, "b": 2}`:
 | `SELECT` / `WHERE` on undeclared MAP / COUNTER / ATTACHMENT fields | Visible | **Invisible** |
 | Secondary index use | Used | Not used (see the note) |
 
-**Note (SDK 5.1.0 and 5.2.0)**: with `DQL_STRICT_MODE = true` the planner does not use secondary indexes (`EXPLAIN` shows a collection scan); ID lookups and full-collection `COUNT(*)` are not affected.
+**Note (SDK 5.3.1)**: with `DQL_STRICT_MODE = true` the planner does not use secondary indexes (`EXPLAIN` shows a collection scan); ID lookups and full-collection `COUNT(*)` are not affected.
 
-Choose `true` only if nearly every object needs replacement and you will declare every MAP, COUNTER, and ATTACHMENT field. Set it on every open in `DittoConfig.systemParameters` (SDK 5.2+; on 5.1, `ALTER SYSTEM` after `Ditto.open`, before sync, queries, and observers), with the same value on every peer (each peer interprets synced data with its own setting).
+Choose `true` only if nearly every object needs replacement and you will declare every MAP, COUNTER, and ATTACHMENT field. Set it on every open in `DittoConfig.systemParameters`, with the same value on every peer (each peer interprets synced data with its own setting).
 
 **✅ DO**: for a few replace-as-a-whole objects, keep the default and declare `REGISTER` **in every statement** on the field, reads included: `UPDATE COLLECTION customers (shippingAddress REGISTER) SET shippingAddress = :address WHERE _id = :id` and `SELECT * FROM COLLECTION customers (shippingAddress REGISTER) WHERE _id = :id`.
 
@@ -131,7 +131,7 @@ Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only types that add co
 **❌ DON'T**:
 - `SET stock = stock - 1` (two devices both write 9 from 10; one decrement is lost).
 - Initialize with an undeclared `INSERT` (stored as a REGISTER; the first `INCREMENT` starts a new counter at 0), or overwrite with `SET` (use `RESTART WITH`).
-- Write a counter value while devices hold unsynced increments: `RESTART WITH`, an upsert (even `DO UPDATE_LOCAL_DIFF`), or a plain `INSERT` of another device's document discards them, even later ones (**Note (SDK 5.1.0 and 5.2.0)**). Recount only while every device is in sync, or derive the value from events.
+- Write a counter value while devices hold unsynced increments: `RESTART WITH`, an upsert (even `DO UPDATE_LOCAL_DIFF`), or a plain `INSERT` of another device's document discards them, even later ones (**Note (SDK 5.3.1)**). Recount only while every device is in sync, or derive the value from events.
 - Use counters for unique sequence numbers, values a `COUNT(*)` can derive, or fractional amounts (integer-only; count in cents). A counter adds every change but enforces no rule ("never below zero").
 - Mix `COUNTER` and `PN_INCREMENT` on one field.
 
@@ -158,7 +158,7 @@ Counters (`COUNTER`, and the legacy `PN_COUNTER`) are the only types that add co
 
 ### 6. Embed by default; JOIN separate collections locally (CRITICAL)
 
-Embed sub-entities as maps keyed by ID. `JOIN` **(SDK 5.1+)** removes the main read-side cost of separate collections, but each collection is still a separate sync unit with its own subscription, and the join key needs an index.
+Embed sub-entities as maps keyed by ID. `JOIN` removes the main read-side cost of separate collections, but each collection is still a separate sync unit with its own subscription, and the join key needs an index.
 
 | Embed when the data is... | Use a separate collection when the data is... |
 |---|---|
@@ -169,7 +169,7 @@ Embed sub-entities as maps keyed by ID. `JOIN` **(SDK 5.1+)** removes the main r
 
 Concurrent edits alone are **not** a reason to split: map entries merge.
 
-**JOIN rules (SDK 5.1+)**: local data only (never fetches from peers); not in subscriptions (`Unsupported feature: Joining`) or on Ditto Server; qualify every field with its alias; index the inner collection's join key, or join on its `_id`, or the JOIN fails (`disallowed without appropriate index support`).
+**JOIN rules**: local data only (never fetches from peers); not in subscriptions (`Unsupported feature: Joining`) or on Ditto Server; qualify every field with its alias; index the inner collection's join key, or join on its `_id`, or the JOIN fails (`disallowed without appropriate index support`).
 
 **✅ DO**:
 - Subscribe to every joined collection; copy the filter key (`storeId`) into children, since subscriptions filter only on their own fields.
@@ -179,7 +179,7 @@ Concurrent edits alone are **not** a reason to split: map entries merge.
 
 **❌ DON'T**: silence the index error with `USE INDEX ''` on a large collection; split a small sub-entity only because JOIN exists.
 
-`§ Relationships: Embedding, Separate Collections, and JOIN`, `§ Joining Collections (SDK 5.1+)` · Examples: [examples/embedded-relationship.sql](examples/embedded-relationship.sql), [examples/foreign-key-join.sql](examples/foreign-key-join.sql) · More: [reference/advanced-patterns.md](reference/advanced-patterns.md) (JOIN queries, index error)
+`§ Relationships: Embedding, Separate Collections, and JOIN`, `§ Joining Collections` · Examples: [examples/embedded-relationship.sql](examples/embedded-relationship.sql), [examples/foreign-key-join.sql](examples/foreign-key-join.sql) · More: [reference/advanced-patterns.md](reference/advanced-patterns.md) (JOIN queries, index error)
 
 ### 7. Keep documents well under the size limits (CRITICAL)
 
@@ -188,7 +188,7 @@ Concurrent edits alone are **not** a reason to split: map entries merge.
 | Soft limit | 256 KiB | Write succeeds; warning `exceeds recommended limit` is logged |
 | Hard limit | 5 MiB | A local `INSERT` / `UPDATE` fails with the SDK's error; the stored document is unchanged |
 
-**Note (SDK 5.1.0)**: merges are not checked against the hard limit; concurrent offline additions can produce a larger document everywhere, after which every `UPDATE` fails until `UNSET` removes data. On 5.2.0, receivers drop them; copies diverge until one is evicted, losing its changes (see the reference).
+**Note (SDK 5.3.1)**: a device drops a change from another device that would exceed the hard limit; the copies diverge until one is evicted, losing its changes (see the reference).
 
 **✅ DO**: stay well below 256 KiB per stored document; store binaries as attachments; move unbounded data (history, readings, comments) to its own collection; keep the default limits. `object_size()` is approximate.
 

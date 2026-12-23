@@ -2,7 +2,7 @@
 type: llm
 ---
 
-The fixture is an iPad app on the Ditto Swift SDK (DittoSwift 5.2.0). Paraphrase is fine; the report only has to make each problem recognizable.
+The fixture is an iPad app on the Ditto Swift SDK (DittoSwift 5.3.1). Paraphrase is fine; the report only has to make each problem recognizable.
 
 PASS if the report identifies all five of these problems:
 1. `AppEnvironment.make(config:)` keeps only `ditto.store` and `ditto.sync` and lets the `Ditto` instance itself go out of scope. `store` and `sync` reference `Ditto` weakly, so the instance shuts down as soon as `make` returns, and later calls fail (`useAfterCloseError`) or end the process (a fatal error). The fix is a strong reference to `Ditto` kept for as long as the app uses it.

@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Thumbnail pattern
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Thumbnail pattern
 //
 // Guide: § Thumbnail Pattern
 //

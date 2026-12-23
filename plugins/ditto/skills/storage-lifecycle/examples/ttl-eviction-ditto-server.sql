@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Server-driven retention with a Ditto Server (formerly Big Peer).
 --

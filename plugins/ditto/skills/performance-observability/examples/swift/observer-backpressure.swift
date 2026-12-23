@@ -1,8 +1,8 @@
-// Observer backpressure for slow or asynchronous work in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0).
+// Observer backpressure for slow or asynchronous work in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1).
 //
 // registerObserver(..., handler:) waits for the handler to return before the
 // next result and then delivers the latest state; a handler that starts a Task
-// and returns has no backpressure (Note (SDK 5.1.0 and 5.2.0)).
+// and returns has no backpressure (Note (SDK 5.3.1)).
 // registerObserver(..., handlerWithSignalNext:) delivers one result and waits
 // until signalNext() is called; if it is never called, updates stop.
 //
@@ -12,7 +12,7 @@
 // error (bad); 5. a blocking handler on the main queue (bad); 6. a Task per
 // update (bad).
 //
-// Guide: § Backpressure in Swift, § Backpressure (SDK 5.1+), § Choosing an observer API, § Keep observer callbacks fast
+// Guide: § Backpressure in Swift, § Backpressure, § Choosing an observer API, § Keep observer callbacks fast
 
 import DittoSwift
 import Foundation

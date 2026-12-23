@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Document size limits
 --
@@ -6,10 +6,7 @@
 --   Soft limit 256 KiB (DOCUMENT_SIZE_SOFT_LIMIT_BYTES): write succeeds,
 --     warning "exceeds recommended limit" is logged.
 --   Hard limit 5 MiB (DOCUMENT_SIZE_HARD_LIMIT_BYTES): INSERT/UPDATE fails,
---     the stored document is unchanged. It is checked only for local writes:
---     concurrent offline additions on two devices can merge into a larger
---     document, after which every UPDATE of it fails until UNSET removes data
---     (SDK 5.1.0). On 5.2.0, a receiving device instead drops a change that
+--     the stored document is unchanged. A receiving device drops a change that
 --     would exceed its hard limit and lists the document in
 --     system:sync_degradations: the devices keep different versions, and
 --     evicting the document on one of them discards that device's changes.

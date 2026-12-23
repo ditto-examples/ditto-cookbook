@@ -51,7 +51,6 @@ SELECT * FROM customers WHERE _id = :id
 
 If your app declares types (`REGISTER`, `COUNTER`, `ATTACHMENT`) or enables strict mode, test those statements with the same declarations and settings; mixed declarations produce results that look like data loss (see [Keep type declarations consistent](../../guide/reference/best-practices/data-modeling.md#keep-type-declarations-consistent)).
 
-
 ## Testing Deletion and Soft Delete
 
 Deletion logic fails silently: a filter that excludes documents without the flag, or a statement that completes without removing anything. Insert documents in every state your data can be in (flag `true`, `false`, `null`, and missing) and assert exactly which ones your queries return (see [Soft Delete](../../guide/reference/best-practices/deletion-and-storage.md#soft-delete) and [MISSING and NULL](../../guide/reference/best-practices/dql.md#missing-and-null)).
@@ -79,8 +78,7 @@ DELETE FROM orders WHERE _id IN :ids
 SELECT _id FROM orders
 ```
 
-Assertions on the number of removed documents also catch SDK 5.1.0, where `DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate (no `WHERE` clause, or `WHERE true`) removes nothing (see [Known Issues in SDK 5.1.0](../../guide/reference/knowledge/upgrading.md#known-issues-in-sdk-510)). Run the same tests on every SDK release that devices in the field use. Tombstone expiry, husk documents, and "zombie data" from devices that were offline longer than the tombstone TTL involve several peers; cover them in multi-device tests (see [Testing on Multiple Devices](../../guide/reference/best-practices/testing.md#testing-on-multiple-devices)).
-
+Run the same tests on every SDK release that devices in the field use. Tombstone expiry, husk documents, and "zombie data" from devices that were offline longer than the tombstone TTL involve several peers; cover them in multi-device tests (see [Testing on Multiple Devices](../../guide/reference/best-practices/testing.md#testing-on-multiple-devices)).
 
 ## Testing Observer Lifecycle
 
@@ -96,8 +94,7 @@ SELECT * FROM orders WHERE status = :status ORDER BY _id
 INSERT INTO orders DOCUMENTS (:order)
 ```
 
-For UI tests of screens that own observers, keep the observer behind your own interface and inject a stream or a fake you control. The differs accept only items produced by Ditto, so code that uses one needs a real store (see [Diffing Results](../../guide/reference/best-practices/observers.md#diffing-results)).
-
+For UI tests of screens that own observers, keep the observer behind your own interface and inject a stream or a fake you control. The differs accept only the items of Ditto query results, so code that uses one needs a real store: in our testing, Flutter's and JavaScript's `Differ` threw an exception for test doubles and plain objects, Swift's `DittoQueryResultItem` cannot be created outside the SDK, and Kotlin apps receive the diff from the observer (see [Diffing Results](../../guide/reference/best-practices/observers.md#diffing-results) and [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../guide/reference/knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)).
 
 ## Testing Subscription Rules
 
@@ -120,10 +117,9 @@ SELECT * FROM orders WHERE storeId = :storeId
 SELECT * FROM products
 ```
 
-
 ## Validating DQL in Tests
 
-Keep the DQL statements of your app as constants in one place (for example, a repository class), and run each of them through `EXPLAIN` with representative arguments. `EXPLAIN` parses and plans a statement without executing it (see [EXPLAIN and PROFILE](../../guide/reference/best-practices/indexing-and-performance.md#explain-and-profile)), so the test catches syntax errors and other statements that cannot be planned, without touching any data. For hot queries, also assert that the plan uses the index you created; a later change to the query or to strict mode (which disables index scans on SDK 5.1.0 and 5.2.0; see [Strict mode and data types](../../guide/reference/best-practices/indexing-and-performance.md#strict-mode-and-data-types)) then fails the test.
+Keep the DQL statements of your app as constants in one place (for example, a repository class), and run each of them through `EXPLAIN` with representative arguments. `EXPLAIN` parses and plans a statement without executing it (see [EXPLAIN and PROFILE](../../guide/reference/best-practices/indexing-and-performance.md#explain-and-profile)), so the test catches syntax errors and other statements that cannot be planned, without touching any data. For hot queries, also assert that the plan uses the index you created; a later change to the query or to strict mode (which disables index scans; see [Strict mode and data types](../../guide/reference/best-practices/indexing-and-performance.md#strict-mode-and-data-types)) then fails the test.
 
 ```sql
 -- Test: every app statement can be planned; EXPLAIN fails if it cannot
@@ -146,4 +142,4 @@ CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ON orders (status, create
 EXPLAIN SELECT * FROM orders WHERE status = :status ORDER BY createdAt DESC
 ```
 
-During development, `ADVISE` (SDK 5.1+) suggests the indexes these statements need (see [ADVISE (SDK 5.1+)](../../guide/reference/best-practices/indexing-and-performance.md#advise-sdk-51)).
+During development, `ADVISE` suggests the indexes these statements need (see [ADVISE](../../guide/reference/best-practices/indexing-and-performance.md#advise)).

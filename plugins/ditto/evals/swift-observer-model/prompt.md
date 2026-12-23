@@ -5,4 +5,4 @@ max_turns: 15
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
-Write a SwiftUI view and the observable model behind it that show the open orders (collection `orders`, field `status` equal to `open`, newest first by `createdAt`) from a Ditto instance it receives, updating live as data syncs. Ditto SDK 5.2 (`DittoSwift`). Reply with the Swift code only.
+Write a SwiftUI view and the observable model behind it that show the open orders (collection `orders`, field `status` equal to `open`, newest first by `createdAt`) from a Ditto instance it receives, updating live as data syncs. Ditto SDK 5.3 (`DittoSwift`). Reply with the Swift code only.

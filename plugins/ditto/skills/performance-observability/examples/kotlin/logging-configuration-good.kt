@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (com.ditto:ditto-kotlin 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (com.ditto:ditto-kotlin 5.3.1)
 // Platform: Kotlin (Android)
 // Last Updated: 2026-11-06
 //
@@ -10,9 +10,9 @@
 // - § Forwarding logs to your own pipeline
 // - § On-disk logs and exporting them
 // - § System Virtual Collections
-// - § Long-running requests (SDK 5.1+)
+// - § Long-running requests
 // - § DittoConfig in Kotlin
-// - § Support bundles (SDK 5.2+)
+// - § Support bundles
 //
 // Facts:
 // - DittoLogger is an object. It works before the first DittoFactory.create, so
@@ -30,7 +30,7 @@
 // 4. ✅ Temporary verbose logging for a targeted investigation
 // 5. ✅ System parameters passed in DittoConfig on every open, and checked
 // 6. ✅ On-demand diagnostics snapshot from system: virtual collections
-// 7. ✅ Support bundle created on the device (SDK 5.2+)
+// 7. ✅ Support bundle created on the device
 
 import android.util.Log
 import com.ditto.kotlin.*
@@ -99,13 +99,13 @@ suspend fun <T> withVerboseLogging(investigate: suspend () -> T): T {
 
 /**
  * ✅ GOOD: This app's system parameters, passed in DittoConfig.systemParameters
- * on every open (SDK 5.2+). They are not persisted; Ditto applies them before it
+ * on every open. They are not persisted; Ditto applies them before it
  * starts, and an unknown name or a wrong type makes DittoFactory.create() throw
  * DittoException.ValidationException. Use ALTER SYSTEM only to change a value
  * while the app runs, for example during a support session.
  */
 fun appSystemParameters(debug: Boolean): Map<String, Any> = buildMap {
-    // Default is 60 seconds; a lower threshold surfaces slow queries early (SDK 5.1+).
+    // Default is 60 seconds; a lower threshold surfaces slow queries early.
     if (debug) put("DQL_SLOW_REQUEST_WARN_SECONDS", 10)
 }
 
@@ -146,7 +146,7 @@ suspend fun storageSnapshot(ditto: Ditto): Map<String, Any?> =
     }
 
 // ============================================================================
-// PATTERN 7: Support bundle (SDK 5.2+)
+// PATTERN 7: Support bundle
 // ============================================================================
 
 /** ✅ GOOD: Create a support bundle and save it; [path] must not exist yet. */

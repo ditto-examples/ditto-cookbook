@@ -1,4 +1,4 @@
-// Logging and diagnostics configuration for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0).
+// Logging and diagnostics configuration for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1).
 //
 // Facts:
 // - Logger has static members only, and they work before any instance is
@@ -10,9 +10,9 @@
 //   opened instance (Debug and above, whatever the console level); the file
 //   must not exist, its directory must exist, and browsers do not support it.
 // - System parameters are not persisted: pass them in DittoConfig on every
-//   open (SDK 5.2+). A misspelled name or a wrong type makes Ditto.open() reject.
+//   open. A misspelled name or a wrong type makes Ditto.open() reject.
 //
-// Guide: § Logging in JavaScript, § DittoConfig in JavaScript, § Logging, § Support bundles (SDK 5.2+), § Applying System Parameters
+// Guide: § Logging in JavaScript, § DittoConfig in JavaScript, § Logging, § Support bundles, § Applying System Parameters
 
 import { Ditto, DittoConfig, Logger, init } from '@dittolive/ditto';
 import path from 'node:path';
@@ -36,8 +36,8 @@ export async function installDittoLogForwarding(report) {
   });
 }
 
-// ✅ GOOD: This app's system parameters, passed on every open (SDK 5.2+).
-// Default is 60 seconds; a lower threshold surfaces slow queries early (SDK 5.1+).
+// ✅ GOOD: This app's system parameters, passed on every open.
+// Default is 60 seconds; a lower threshold surfaces slow queries early.
 export const appSystemParameters = (production) => (production ? {} : { DQL_SLOW_REQUEST_WARN_SECONDS: 10 });
 
 // ✅ GOOD: Logging and log forwarding first, then open with the app's system
@@ -126,17 +126,17 @@ export async function diagnosticsSnapshot(ditto) {
     logs: await values("SELECT key, value FROM system:system_info WHERE namespace = 'logs'"),
     indexes: await values('SELECT _id FROM system:indexes'),
     activeRequests: await values('SELECT _id, text, state, times FROM system:active_requests'),
-    // Documents that stopped syncing on this device (SDK 5.2+).
+    // Documents that stopped syncing on this device.
     syncDegradations: await values('SELECT * FROM system:sync_degradations'),
   };
 }
 
-// ✅ GOOD: Create a support bundle (SDK 5.2+) and save it, for example to share
+// ✅ GOOD: Create a support bundle and save it, for example to share
 // it with Ditto support. SUPPORT_BUNDLE_REQUEST_RATE limits requests (3 per
 // rolling 10 minutes by default). The archive contains peer keys of other
 // devices and absolute file paths: review it before sharing it beyond Ditto
-// support. copyToPath() needs Node.js or React Native and replaces an
-// existing file.
+// support. copyToPath() needs Node.js or React Native and rejects with
+// EEXIST when the file exists: use a new name for each bundle.
 export async function saveSupportBundle(ditto, filePath) {
   const result = await ditto.store.execute('EXECUTE FUNCTION system_request_support_bundle()');
   const token = result.items[0].value.file;

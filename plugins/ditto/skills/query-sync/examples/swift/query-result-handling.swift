@@ -1,4 +1,4 @@
-// Handling DittoQueryResult and DittoQueryResultItem in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0).
+// Handling DittoQueryResult and DittoQueryResultItem in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1).
 //
 // Rules:
 // - items is an array of DittoQueryResultItem. item.value is a [String: Any?]

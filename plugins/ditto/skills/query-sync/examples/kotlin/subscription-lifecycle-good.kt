@@ -1,4 +1,4 @@
-// Recommended subscription patterns for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Recommended subscription patterns for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Rules:
 // - A subscription query is SELECT * FROM <collection> [WHERE <condition>].

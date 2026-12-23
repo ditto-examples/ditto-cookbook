@@ -1,6 +1,6 @@
-# Transactions and Attachments in Each SDK (SDK 5.2)
+# Transactions and Attachments in Each SDK (SDK 5.3.1)
 
-The patterns in [SKILL.md](../SKILL.md) apply to every SDK; the API shapes differ. The JavaScript signatures below were checked against the 5.1.0 type definitions, the Swift and Kotlin signatures against DittoSwift and `ditto-kotlin` 5.2.0, with which the Swift and Kotlin examples build, and the Flutter signatures follow `ditto_live` 5.2.0. The complete, current code for each SDK is on its page, `../../guide/reference/best-practices/platforms/<sdk>.md` (*Transactions in <SDK>* and *Attachments in <SDK>*), and in `../examples/<sdk>/` (`transaction-good`, `transaction-bad`, `attachment-lazy-loading-good`, `attachment-fetch-timeout`, `attachment-immutability`, `thumbnail-pattern`). Guide: `§ Using store.transaction`, `§ Transaction Rules`, `§ Fetching Attachments`, `§ Platform Differences`.
+The patterns in [SKILL.md](../SKILL.md) apply to every SDK; the API shapes differ. The signatures below are those of SDK 5.3.1. The complete, current code for each SDK is on its page, `../../guide/reference/best-practices/platforms/<sdk>.md` (*Transactions in <SDK>* and *Attachments in <SDK>*), and in `../examples/<sdk>/` (`transaction-good`, `transaction-bad`, `attachment-lazy-loading-good`, `attachment-fetch-timeout`, `attachment-immutability`, `thumbnail-pattern`). Guide: `§ Using store.transaction`, `§ Transaction Rules`, `§ Fetching Attachments`, `§ Platform Differences`.
 
 ## Table of Contents
 
@@ -18,9 +18,9 @@ The patterns in [SKILL.md](../SKILL.md) apply to every SDK; the API shapes diffe
 | SDK | API | Explicit rollback | Inside the scope |
 |---|---|---|---|
 | Flutter | `ditto.store.transaction(hint:, isReadOnly:, (tx) async {...})` | Return `TransactionCompletionAction.rollback` | `store.execute` throws a `DittoException`; a nested read-write transaction deadlocks (the SDK does not detect it) |
-| JavaScript | `ditto.store.transaction(async (tx) => {...}, { isReadOnly, hint })` | Return `'rollback'` | `store.execute` writes and nested read-write transactions deadlocked without an error in testing (5.0.3 to 5.2.0); never do it. `close()` waits for open transactions |
-| Swift | `try await ditto.store.transaction(hint:isReadOnly:) { tx in ... }` | Return `.rollback` | `store.execute` writes and nested read-write transactions never returned in testing (5.1.0 and 5.2.0); never do it. Writes waiting behind it hold threads of the cooperative pool |
-| Kotlin | `ditto.store.transaction(hint, isReadOnly) { tx -> ... }` | Return `DittoTransaction.Result.Rollback` | `store.execute` writes and nested read-write transactions never returned in testing (5.1.0 and 5.2.0); never do it. Writes waiting behind it hold threads of `Dispatchers.IO` |
+| JavaScript | `ditto.store.transaction(async (tx) => {...}, { isReadOnly, hint })` | Return `'rollback'` | `store.execute` writes and nested read-write transactions deadlocked without an error in testing; never do it. `close()` waits for open transactions |
+| Swift | `try await ditto.store.transaction(hint:isReadOnly:) { tx in ... }` | Return `.rollback` | `store.execute` writes and nested read-write transactions never returned in testing; never do it. |
+| Kotlin | `ditto.store.transaction(hint, isReadOnly) { tx -> ... }` | Return `DittoTransaction.Result.Rollback` | `store.execute` writes and nested read-write transactions never returned in testing; never do it. |
 
 What happens when `store.execute` or a nested read-write transaction is used inside the scope is listed per SDK on the SDK pages (*Transactions in <SDK>* and *Behavior Specific to the <SDK> SDK*); never do either on any SDK.
 
@@ -38,7 +38,7 @@ Rules shared by all SDKs:
 ### Transactions
 
 ```dart
-// ditto_live 5.2.0.
+// ditto_live 5.3.1.
 Future<T> transaction<T>(
   Future<T> Function(Transaction tx) callback, {
   bool isReadOnly = false,
@@ -51,7 +51,7 @@ enum TransactionCompletionAction { commit, rollback }
 - Returning `TransactionCompletionAction.rollback` rolls back; returning `commit` or any other value (including nothing) commits, and `transaction()` returns that value.
 - `ditto.store.execute` inside the callback throws a `DittoException` ("... while in a transaction scope ..."); a nested read-write transaction deadlocks, and the SDK does not detect it.
 - Using the `Transaction` after the callback returns throws a `DittoException`. The `unawaited_futures` lint reports a `tx.execute` without `await`.
-- `ditto.close()` does not wait for in-flight transactions; track them and await them before closing (`TransactionTracker` in `../examples/flutter/transaction-good.dart`).
+- `ditto.close()` waits for a transaction that is open, but later calls fail; track transactions and await them before closing (`TransactionTracker` in `../examples/flutter/transaction-good.dart`).
 
 ```dart
 // ✅ GOOD: Explicit rollback, typed result.
@@ -74,7 +74,7 @@ final action = await ditto.store.transaction(hint: 'shipOrder', (tx) async {
 ### Attachments
 
 ```dart
-// ditto_live 5.2.0.
+// ditto_live 5.3.1.
 Future<Attachment> newAttachment(Object pathOrBytes, [AttachmentMetadata? metadata]);
 AttachmentFetcher fetchAttachment(
   Map<String, dynamic> token,
@@ -122,7 +122,7 @@ _fetcher = ditto.store.fetchAttachment(token, (event) async {
 ### Transactions
 
 ```ts
-// From the 5.1.0 type definitions.
+// @dittolive/ditto 5.3.1.
 type TransactionOptions = { isReadOnly?: boolean; hint?: string }
 type TransactionCompletionAction = 'commit' | 'rollback'
 transaction<T = TransactionCompletionAction>(
@@ -135,9 +135,9 @@ transaction<T = TransactionCompletionAction>(
 - Options are the **second** argument.
 - Returning `'commit'` or `'rollback'` applies that action. Any other value, including `undefined`, `null`, or `false`, commits and is returned by `transaction()`.
 - A mutating statement in a read-only transaction throws a `DittoError` with code `'store/transaction-read-only'`.
-- Calling `ditto.store.execute()` or starting a nested read-write transaction inside a transaction deadlocked in testing with SDK 5.0.3 to 5.2.0: the write never completed, the SDK did not throw, and the process kept running with only a `has been running for` log line every 5 seconds. A read through `store.execute` completes but does not see the transaction's writes. Use only the `tx` passed to the scope.
+- Calling `ditto.store.execute()` or starting a nested read-write transaction inside a transaction deadlocked in testing: the write never completed, the SDK did not throw, and the process kept running with only a `has been running for` log line every 5 seconds. A read through `store.execute` completes but does not see the transaction's writes. Use only the `tx` passed to the scope.
 - `ditto.close()` waits for open transactions and other running operations, so a stuck transaction also keeps `close()` from completing.
-- Await every `tx.execute` before the callback returns. A statement that was not awaited (a missing `await`, `forEach(async ...)`) was not applied in testing with SDK 5.0.3 to 5.2.0: the transaction committed, the statement failed afterwards with `No active write transaction found`, and an unhandled failure could end the Node.js process. `await Promise.all(...)` over the statements worked.
+- Await every `tx.execute` before the callback returns. A statement that was not awaited (a missing `await`, `forEach(async ...)`) was not applied in testing: the transaction committed, the statement failed afterwards with `No active write transaction found`, and an unhandled failure could end the Node.js process. `await Promise.all(...)` over the statements worked.
 - In a Node.js script that does not start sync (seed, migration, CLI), keep the event loop alive with a timer while awaiting `ditto.store.transaction()`; otherwise the process ended with a panic before the transaction finished.
 - An exception thrown in an observer callback is discarded without any report (`uncaughtException` and `unhandledRejection` stay silent), and the observer keeps running; catch and log errors inside the callback.
 
@@ -167,7 +167,7 @@ Full examples: [../examples/javascript/transaction-good.js](../examples/javascri
 ### Attachments
 
 ```ts
-// From the 5.1.0 type definitions.
+// @dittolive/ditto 5.3.1.
 newAttachment(pathOrData: string | Uint8Array, metadata?: { [key: string]: string }): Promise<Attachment>
 fetchAttachment(
   token: { id: string; len: number | bigint; metadata: { [key: string]: string } },
@@ -183,7 +183,7 @@ type AttachmentFetchEvent =
 ```
 
 - Creating an attachment from a file path throws in web browsers; pass a `Uint8Array` there. In Node.js, relative paths resolve from the current working directory.
-- `copyToPath` throws in web browsers.
+- `copyToPath` throws in web browsers, and on Node.js it rejects with `EEXIST` when the file exists.
 - `AttachmentFetcher` is `PromiseLike`, so `await ditto.store.fetchAttachment(token)` waits for the download. Keep the fetcher instead when you may need to call `stop()`.
 - Events are distinguished by `event.type`; byte counts may be `bigint`.
 - `data()` is a method in JavaScript (in Flutter, `data` is a getter).
@@ -216,7 +216,7 @@ fetcher.stop()
 ### Transactions
 
 ```swift
-// DittoSwift 5.2.0.
+// DittoSwift 5.3.1.
 @discardableResult
 func transaction(hint: String? = nil, isReadOnly: Bool = false,
                  with scope: @Sendable (_ transaction: DittoTransaction) async throws  // lint-ignore: Swift type name
@@ -229,7 +229,7 @@ enum DittoTransactionCompletionAction { case commit, rollback }
 ```
 
 - Return `.commit` or `.rollback` to choose explicitly, or return another value to commit and receive it from `transaction`.
-- A write through `ditto.store.execute` or a nested read-write transaction inside the scope never returns; never do it. While a transaction is open, do not start as many concurrent writes as the device has CPU cores: each waiting write holds a thread of Swift's cooperative pool, and once all of them wait, every task of the process stops (`§ Transactions in Swift`).
+- A write through `ditto.store.execute` or a nested read-write transaction inside the scope never returns; never do it. Writes outside the scope wait until the transaction ends, without holding a thread (`§ Transactions in Swift`).
 
 ```swift
 // ✅ GOOD: Explicit rollback.
@@ -250,7 +250,7 @@ let action = try await ditto.store.transaction(hint: "shipOrder") { tx in
 ### Attachments
 
 ```swift
-// DittoSwift 5.2.0.
+// DittoSwift 5.3.1.
 func newAttachment(path: String, metadata: [String: String] = [:]) async throws -> DittoAttachment
 func newAttachment(data: Data, metadata: [String: String] = [:]) async throws -> DittoAttachment
 @discardableResult
@@ -291,7 +291,7 @@ self.fetcher?.stop()
 ### Transactions
 
 ```kotlin
-// ditto-kotlin 5.2.0 (package com.ditto.kotlin).
+// ditto-kotlin 5.3.1 (package com.ditto.kotlin).
 suspend fun <T> transaction(
     hint: String? = null,
     isReadOnly: Boolean = false,
@@ -304,7 +304,7 @@ suspend fun <T> transaction(
 - The block **must** return `DittoTransaction.Result.Commit(value)` or `DittoTransaction.Result.Rollback`; there is no "return any value to commit" form.
 - `tx.execute(query, args)` returns `Unit`. To read inside a transaction, use the overload with a result handler; the result is closed after the handler returns, so copy out what you need.
 - A mutating statement in a read-only transaction throws `DittoException.StoreException`.
-- A write through `ditto.store.execute` or a nested read-write transaction inside the block never returns, and `close()` then never returns either; never do it. While a transaction is open, do not launch many writes in parallel: each waiting write holds a thread of `Dispatchers.IO`, and with 64 of them the transaction could not resume (`§ Transactions in Kotlin`).
+- A write through `ditto.store.execute` or a nested read-write transaction inside the block never returns, and `close()` then never returns either; never do it. Writes outside the block wait until the transaction ends, without holding a thread (`§ Transactions in Kotlin`).
 
 ```kotlin
 // ✅ GOOD: Explicit rollback.
@@ -330,7 +330,7 @@ val outcome = ditto.store.transaction(hint = "shipOrder") { tx ->
 ### Attachments
 
 ```kotlin
-// ditto-kotlin 5.2.0.
+// ditto-kotlin 5.3.1.
 fun newAttachment(path: String, metadata: Map<String, String>): DittoAttachment                   // not suspend
 suspend fun newAttachment(inputStream: InputStream, metadata: Map<String, String>): DittoAttachment
 suspend fun fetchAttachment(
@@ -343,7 +343,7 @@ suspend fun fetchAttachment(tokenMap: Map<String, Any>, onFetchProgress: ...): D
 ```
 
 - `newAttachment(path, ...)` is not a `suspend` function; the `InputStream` overload is.
-- Metadata is a `Map<String, String>`. In SDK 5.2, the older overloads that take `Map<String, Any?>` metadata are deprecated and throw `IllegalArgumentException` for values that are not strings (`§ Changes in SDK 5.2.0`).
+- Metadata is a `Map<String, String>`. The older overloads that take `Map<String, Any?>` metadata are deprecated and throw `IllegalArgumentException` for values that are not strings.
 - `fetchAttachment` is a `suspend` function that returns a result instead of delivering completion events, and cancelling the coroutine that awaits it cancels the fetch. Launch it in a coroutine scope tied to the screen that shows the attachment. Progress arrives through `onFetchProgress`, but do not depend on it: in our testing, a 200 kB attachment arrived without any progress event, and a fetch that no peer could serve reported none either (`§ Attachments in Kotlin`).
 - `DittoAttachment` is `AutoCloseable`; read it inside `use { }`.
 

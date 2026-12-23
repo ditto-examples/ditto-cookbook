@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0): Transaction patterns
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1): Transaction patterns
 //
 // ditto.store.transaction(async (tx) => { ... }, { hint, isReadOnly })
 // - Run every statement with tx.execute(query, args); never ditto.store.execute.

@@ -5,11 +5,11 @@ description: "Ditto SDK data removal and local storage management covering DELET
 
 # Ditto Storage Lifecycle
 
-Choosing how to remove data (`DELETE`, soft delete, `EVICT`), tombstone settings, and keeping local storage bounded. Targets Ditto SDK 5.2.0; the rules are the same in every SDK.
+Choosing how to remove data (`DELETE`, soft delete, `EVICT`), tombstone settings, and keeping local storage bounded. Targets Ditto SDK 5.3.1; the rules are the same in every SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. DQL examples: `examples/*.sql` (every SDK); API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -17,7 +17,6 @@ Choosing how to remove data (`DELETE`, soft delete, `EVICT`), tombstone settings
 ## Prevents
 
 - Deleted data resurrected by devices offline longer than the tombstone TTL; a Small Peer TTL above the Ditto Server TTL
-- `DELETE`/`EVICT` with `USE IDS` and no `WHERE` predicate silently removing nothing (SDK 5.1.0)
 - Soft-delete filters (`isDeleted != true`) that hide documents where the flag is missing or `null`
 - Soft-deleted documents excluded from subscriptions, so relays cannot pass the flag on
 - Husk documents from `DELETE` racing a concurrent `UPDATE`; evicted documents syncing straight back
@@ -58,25 +57,24 @@ With a Ditto Server (formerly Big Peer), use `DELETE` for permanent removal (typ
 
 ### 1. Target DELETE and EVICT with WHERE (CRITICAL)
 
-`WHERE _id IN :ids` is planned as an ID scan and works on every release. On SDK 5.1.0, `DELETE` and `EVICT` with `USE IDS` and no `WHERE` predicate (no `WHERE` clause, or `WHERE true`) complete without an error but remove nothing (`§ Known Issues in SDK 5.1.0`).
+`WHERE _id IN :ids` is planned as an ID scan, so it reads only the listed documents.
 
 **✅ DO**:
 - Target documents with `WHERE _id = :id` or `WHERE _id IN :ids`.
-- Add `RETURNING` (SDK 5.1+) when you need the removed content (undo banner, audit record); the tombstone keeps no values. Read it from the result's `items` (each document as it was before deletion), not from its mutated document IDs.
+- Add `RETURNING` when you need the removed content (undo banner, audit record); the tombstone keeps no values. Read it from the result's `items` (each document as it was before deletion), not from its mutated document IDs.
 
 **❌ DON'T**:
-- Write `DELETE FROM orders USE IDS LIST :ids` or `EVICT FROM orders USE IDS 'a'` while any device runs SDK 5.1.0.
 - Use `DELETE` to free space on one device; it removes the data for every peer.
 
 ```sql
--- ✅ GOOD: Delete by ID and capture what was removed (SDK 5.1+).
+-- ✅ GOOD: Delete by ID and capture what was removed.
 -- Arguments: {"ids": ["order-1", "order-2"]}
 DELETE FROM orders WHERE _id IN :ids RETURNING _id, status, total
 ```
 
 `RETURNING` also accepts aggregates: `DELETE FROM orders WHERE status = 'cancelled' AND createdAt < :cutoff RETURNING COUNT(*) AS removed`.
 
-`§ DELETE and Tombstones`, `§ Capturing deleted content with RETURNING (SDK 5.1+)`, `§ RETURNING (SDK 5.1+)` · Example: [examples/evict-subscription-management-bad.sql](examples/evict-subscription-management-bad.sql) (anti-pattern 5, EVICT form)
+`§ DELETE and Tombstones`, `§ Capturing deleted content with RETURNING`, `§ RETURNING` · Example: [examples/evict-subscription-management-bad.sql](examples/evict-subscription-management-bad.sql) (anti-pattern 5, EVICT form)
 
 ### 2. Respect the Tombstone TTL (CRITICAL)
 
@@ -87,14 +85,14 @@ DELETE FROM orders WHERE _id IN :ids RETURNING _id, status, total
 | `TOMBSTONE_TTL_ENABLED` | `true` | Expired tombstones are removed automatically |
 | `TOMBSTONE_TTL_HOURS` | `168` (7 days) | Age after which a tombstone expires on this device |
 | `DAYS_BETWEEN_REAPING` | `1` | Days between reaping runs |
-| `TOMBSTONE_REAP_BATCH_SIZE` (SDK 5.1+) | `10000` | Expired tombstones are removed in bounded batches |
+| `TOMBSTONE_REAP_BATCH_SIZE` | `10000` | Expired tombstones are removed in bounded batches |
 
 Inspect with `SHOW ALL LIKE '%tombstone%'`.
 
 **✅ DO**:
 - Make sure every device connects within the tombstone TTL, or use a soft delete for that data.
 - If devices can legitimately stay offline longer than 7 days, raise `TOMBSTONE_TTL_HOURS` on the device, staying at or below the Ditto Server TTL (for 14 days: `{"TOMBSTONE_TTL_HOURS": 336}` in the system parameters of `DittoConfig`).
-- Pass system parameters in the system parameters of `DittoConfig` (SDK 5.2+) on every open; they are not persisted. On SDK 5.1, run `ALTER SYSTEM` after every open, before sync starts.
+- Pass system parameters in the system parameters of `DittoConfig` on every open; they are not persisted.
 
 **❌ DON'T**:
 - Configure the Edge TTL (`TOMBSTONE_TTL_HOURS` on Small Peers) above the Ditto Server TTL. The Ditto Server always syncs documents, so tombstones that outlive its copy are sent back to it repeatedly. The Ditto Server tombstone TTL defaults to 30 days; changes to the server side go through Ditto support. <!-- lint-ignore -->
@@ -130,7 +128,7 @@ In DQL, a comparison with a missing or `null` field never passes a `WHERE` claus
 
 ### 4. Avoid Husk Documents (CRITICAL)
 
-When one device deletes a document while another concurrently updates it, the add-wins merge produces a *husk document*, and the document is **not** deleted, even when the `DELETE` is the later write. In SDK 5.1.0 and 5.2.0, the updated fields keep their new values (or become `null` if the deletion was later), and all other fields are **MISSING**, not `null` as Ditto's docs say.
+When one device deletes a document while another concurrently updates it, the add-wins merge produces a *husk document*, and the document is **not** deleted, even when the `DELETE` is the later write. The updated fields keep their new values (or become `null` if the deletion was later), and all other fields are **MISSING**, not `null` as Ditto's docs say.
 
 **✅ DO**:
 - Use a soft delete for data that may be edited concurrently.
@@ -147,7 +145,7 @@ Merge outcomes and a null-tolerant list: [reference/deletion-patterns.md](refere
 
 ### 5. Keep Soft-Deleted Documents in Subscriptions (HIGH)
 
-A subscription that excludes soft-deleted documents (for example `WHERE coalesce(isDeleted, false) = false`) still delivers the flag and a later restore for documents the device holds (SDK 5.1.0 and 5.2.0), but the device cannot relay the flag for documents it did not already hold, and a `DELETE` of a flagged document never reaches it. A subscription filter does not hide documents in local results (rule 3).
+A subscription that excludes soft-deleted documents (for example `WHERE coalesce(isDeleted, false) = false`) still delivers the flag and a later restore for documents the device holds, but the device cannot relay the flag for documents it did not already hold, and a `DELETE` of a flagged document never reaches it. A subscription filter does not hide documents in local results (rule 3).
 
 **✅ DO**:
 - Keep soft-deleted documents in the subscriptions of devices that relay data to others, at least for as long as a device may stay offline.
@@ -195,7 +193,7 @@ SELECT * FROM orders WHERE createdAt >= :cutoff
 
 ### 7. Evict on a Schedule, in Batches (HIGH)
 
-Each eviction triggers a resync with every connected peer, which costs network traffic and processing on those peers. (SDK 5.1+) Ditto writes a warning-level log entry when post-eviction session cleanup runs too frequently.
+Each eviction triggers a resync with every connected peer, which costs network traffic and processing on those peers. Ditto writes a warning-level log entry when post-eviction session cleanup runs too frequently.
 
 **✅ DO**:
 - Evict on a regular schedule, no more than about once per day, at a quiet time.
@@ -222,7 +220,7 @@ Batching keeps write transactions short. It does not reduce the sync cost of evi
 DELETE:
 - [ ] Targets documents with `WHERE _id = :id` / `WHERE _id IN :ids`, never `USE IDS` without a `WHERE` predicate
 - [ ] Not used to free storage on one device (use `EVICT`)
-- [ ] Uses `RETURNING` (SDK 5.1+) when the removed content is needed
+- [ ] Uses `RETURNING` when the removed content is needed
 - [ ] Not used for shared records edited concurrently (husk documents)
 - [ ] Every device connects within the tombstone TTL (7 days by default), or the data uses soft delete
 - [ ] `TOMBSTONE_TTL_HOURS` on devices never exceeds the Ditto Server TTL; set on every open

@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- EVICT with correct subscription management.
 --
@@ -15,8 +15,7 @@
 -- - Keep subscription references in a long-lived service so they can be
 --   cancelled.
 -- - Evict on a schedule, at most about once per day.
--- - Target documents by ID with `WHERE _id IN :ids`, which works on every
---   SDK 5.x release (`USE IDS` alone evicts nothing on SDK 5.1.0).
+-- - Target documents by ID with `WHERE _id IN :ids`.
 --
 -- The services that run these steps (time-based retention, switching stores,
 -- a daily scheduler): retention-service in examples/<sdk>/.

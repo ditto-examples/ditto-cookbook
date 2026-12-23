@@ -123,8 +123,6 @@ class LineRule:
     languages: Optional[Sequence[str]] = None
     # Only report the line if it also looks like DQL.
     requires_dql: bool = False
-    # Do not report the line if this pattern also matches it.
-    unless: Optional[re.Pattern] = None
     # Only report the line if this also returns True for it, and say so in the rule list.
     refine: Optional[Callable[[str], bool]] = None
     refine_note: str = ""
@@ -181,7 +179,7 @@ def interpolates_statement(line: str) -> bool:
 
 
 # A system parameter being set: `ALTER SYSTEM SET NAME = value` or `... TO value`,
-# or a map entry in DittoConfig.systemParameters (SDK 5.2+), such as
+# or a map entry in DittoConfig.systemParameters, such as
 # 'NAME': value (Dart, Swift, JavaScript) or "NAME" to value (Kotlin).
 SETS = r"['\"]?\s*(?:=|:|\bTO\b)\s*"
 
@@ -211,16 +209,6 @@ LINE_RULES: List[LineRule] = [
         "`IN (:values)` (matches nothing)",
     ),
     LineRule(
-        "any-every-satisfies-over-array",
-        "CRITICAL",
-        rx(r"\b(ANY|EVERY)\s+\w+\s+IN\s+(:\w+|\[|\()"),
-        "ANY/EVERY ... SATISFIES over a parameter or literal array returns no rows in "
-        "local queries and observers (SDK 5.1.0 and 5.2.0); use field IN :values",
-        "query-sync",
-        "Filtering by Membership",
-        "`ANY` or `EVERY ... SATISFIES ... END` over a parameter or literal array",
-    ),
-    LineRule(
         "flag-not-equal-true",
         "CRITICAL",
         rx(r"\b(WHERE|AND|OR)\s+[\w.]+\s*!=\s*true\b|\b(WHERE|AND|OR)\s+NOT\s+is[A-Z]\w*"),
@@ -229,28 +217,6 @@ LINE_RULES: List[LineRule] = [
         "storage-lifecycle",
         "MISSING and NULL",
         'Filters that mean "false or not set"',
-    ),
-    LineRule(
-        "delete-evict-use-ids",
-        "CRITICAL",
-        rx(r"\b(DELETE|EVICT)\s+FROM\s+\S+\s+USE\s+IDS\b"),
-        "DELETE/EVICT with USE IDS and no WHERE predicate removes nothing in SDK 5.1.0 "
-        "(fixed in 5.2.0); use WHERE _id IN :ids while any device runs 5.1.0",
-        "storage-lifecycle",
-        "Known Issues in SDK 5.1.0",
-        "`DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate",
-        unless=rx(r"\bWHERE\s+(?!true\b)"),
-    ),
-    LineRule(
-        "composite-index-mixed-direction",
-        "CRITICAL",
-        rx(r"\bCREATE\s+INDEX\b[^(]*\((?=[^)]*\bDESC\b)(?=[^)]*(?<!DESC)(?<=[\w\x60\"])\s*[,)])"),
-        "Composite index that mixes ASC and DESC keys returns results in the wrong order "
-        "in SDK 5.1.0 (fixed in 5.2.0); keep all keys in one direction while any device "
-        "runs 5.1.0",
-        "performance-observability",
-        "Known Issues in SDK 5.1.0",
-        "composite indexes that mix `ASC` and `DESC` keys",
     ),
     LineRule(
         "unquoted-object-literal-key",
@@ -335,7 +301,7 @@ LINE_RULES: List[LineRule] = [
         rx(r"PEER_CERTIFICATE_REVOCATION_CHECK_ENABLED" + SETS + r"false"),
         "Certificate revocation checking disabled",
         "sdk-setup",
-        "Certificate Revocation (SDK 5.1+)",
+        "Certificate Revocation",
         "Revocation checking (`PEER_CERTIFICATE_REVOCATION_CHECK_ENABLED`) disabled",
     ),
     LineRule(
@@ -343,7 +309,7 @@ LINE_RULES: List[LineRule] = [
         "CRITICAL",
         rx(r"\bCOUNTER\b.*\bON\s+ID\s+CONFLICT\s+DO\s+UPDATE"),
         "An upsert that writes a COUNTER field restarts the counter and discards "
-        "increments not yet received (SDK 5.1.0 and 5.2.0); leave counters out of "
+        "increments not yet received; leave counters out of "
         "upserted documents and use APPLY ... INCREMENT BY",
         "data-modeling",
         "Writing documents that contain counters",
@@ -354,8 +320,8 @@ LINE_RULES: List[LineRule] = [
         "CRITICAL",
         rx(r"DQL_STRICT_MODE" + SETS + r"true"),
         "Strict mode hides undeclared MAP/COUNTER/ATTACHMENT fields and disables "
-        "secondary index use (SDK 5.1.0 and 5.2.0); confirm it is intended and set on "
-        "every open (DittoConfig.systemParameters in SDK 5.2+)",
+        "secondary index use; confirm it is intended and set on "
+        "every open (DittoConfig.systemParameters)",
         "data-modeling",
         "Strict Mode",
         "`DQL_STRICT_MODE = true` without understanding the consequences",
@@ -365,7 +331,7 @@ LINE_RULES: List[LineRule] = [
         "CRITICAL",
         rx(r"\bqueryArguments(JsonString|CborBytes)?\b", 0),
         "Reading the arguments of an element of ditto.sync.subscriptions that was registered "
-        "without arguments ends a Flutter app (SDK 5.1.0 and 5.2.0); read only queryString "
+        "without arguments ends a Flutter app; read only queryString "
         "there, and keep your own references for the arguments",
         "query-sync",
         "Sync stop, close, and inspection",
@@ -468,7 +434,7 @@ LINE_RULES: List[LineRule] = [
         "HIGH",
         rx(r"TOMBSTONE_TTL_HOURS" + SETS),
         "Tombstone TTL on a device must not exceed the Ditto Server TTL, and must be "
-        "set on every open (DittoConfig.systemParameters in SDK 5.2+)",
+        "set on every open (DittoConfig.systemParameters)",
         "storage-lifecycle",
         "Tombstone TTL and reaping",
         "A Small Peer tombstone TTL (`TOMBSTONE_TTL_HOURS`) above the Ditto Server tombstone TTL",
@@ -519,7 +485,7 @@ LINE_RULES: List[LineRule] = [
         rx(r"\bADVISE\s+AND\s+PROVISION\b"),
         "ADVISE AND PROVISION creates indexes as a side effect; keep it out of production code",
         "performance-observability",
-        "ADVISE (SDK 5.1+)",
+        "ADVISE",
         "`ADVISE AND PROVISION` in production code",
     ),
     LineRule(
@@ -573,21 +539,10 @@ LINE_RULES: List[LineRule] = [
         languages=("js",),
     ),
     LineRule(
-        "observer-is-stopped-inverted",
-        "MEDIUM",
-        rx(r"\.isStopped\b", 0),
-        "Observer.isStopped is inverted in SDK 5.0.3 to 5.2.0 (true while the observer is "
-        "active, false after stop()); keep your own flag instead",
-        "sdk-setup",
-        "Closing Ditto in JavaScript",
-        "`isStopped` of the observers that `presence.observe()`",
-        languages=("js",),
-    ),
-    LineRule(
         "version-string-compare",
         "MEDIUM",
         rx(r"Ditto\.version\s*(==|!=)|Ditto\.version\.(startsWith|compareTo|split)\(", 0),
-        "Ditto.version in Flutter is a string such as iOSF5.2.0_f6bdf023fa, also on macOS; "
+        "Ditto.version in Flutter is a string such as iOSF5.3.1_6b8930cc, also on macOS; "
         "extract the x.y.z part before you compare it",
         "sdk-setup",
         "Behavior Specific to the Flutter SDK",
@@ -754,8 +709,6 @@ def scan_lines(path: str, language: str, lines: List[str]) -> Iterable[Finding]:
                 continue
             if not pattern.search(text):
                 continue
-            if rule.unless and rule.unless.search(text):
-                continue
             if rule.refine and not rule.refine(text):
                 continue
             yield Finding(path, index + 1, rule.severity, rule.rule, rule.message,
@@ -846,7 +799,7 @@ def scan_observers(path: str, language: str, lines: List[str]) -> Iterable[Findi
         if has_on_change and not consumes_changes:
             yield report("observer-onchange-only", language, path, index + 1,
                          "Observer registered with onChange and no `changes` stream consumed "
-                         "nearby; unconsumed results stay in memory (SDK 5.1.0 and 5.2.0, also "
+                         "nearby; unconsumed results stay in memory (also "
                          "with registerObserverV2 and registerObserverWithSignalNext)", line.strip())
 
 
@@ -995,30 +948,6 @@ def scan_swift_observer_tasks(path: str, language: str, lines: List[str]) -> Ite
                          "when the Task is done", line.strip())
 
 
-LOOP = re.compile(r"^\s*for\b|\.(forEach|forEachIndexed|map|mapIndexed)\s*\{|\brepeat\s*\(")
-CONCURRENT_TASK = re.compile(
-    r"\b(launch|async|addTask)\s*(\([^)]*\))?\s*\{|\bTask(\.detached)?\s*(\([^)]*\))?\s*\{")
-STORE_EXECUTE = re.compile(r"\.store\.execute\s*\(")
-
-
-def scan_concurrent_writes(path: str, language: str, lines: List[str]) -> Iterable[Finding]:
-    """Kotlin and Swift: a coroutine or Task per write, started in a loop."""
-    if language not in ("kotlin", "swift"):
-        return
-    for index, line in enumerate(lines):
-        if is_comment(line) or not LOOP.search(line):
-            continue
-        loop = block(lines, index)
-        for offset, body in enumerate(loop[1:], start=1):
-            if is_comment(body) or not CONCURRENT_TASK.search(body):
-                continue
-            if STORE_EXECUTE.search("\n".join(block(lines, index + offset, 40))):
-                yield report("concurrent-writes-in-loop", language, path, index + offset + 1,
-                             "A coroutine or Task per write: while a transaction is open, each "
-                             "waiting write can hold a thread, and enough of them stop the app; "
-                             "write in one statement, one transaction, or one after another", body.strip())
-
-
 def scan_lifecycle(path: str, language: str, lines: List[str]) -> Iterable[Finding]:
     """ditto.close() when the app moves to the background."""
     if language != "dart":
@@ -1066,12 +995,6 @@ def scan_ditto_in_ui(path: str, language: str, lines: List[str]) -> Iterable[Fin
 EXPIRATION_HANDLER = re.compile(r"\bexpirationHandler\s*=\s*\{")
 CAUGHT = re.compile(r"\btry\b|\brunCatching\b")
 THROWS = re.compile(r"!!|\bthrow\b|\berror\(|\b(?:require|check)(?:NotNull)?\(")
-MAIN_LAUNCH = re.compile(
-    r"\b(?:lifecycleScope|viewModelScope|MainScope\(\))\.launch\s*(?:\(\s*\))?\s*\{"
-    r"|\blaunch\s*\(\s*Dispatchers\.Main(?:\.immediate)?\s*\)\s*\{"
-    r"|withContext\(\s*Dispatchers\.Main(?:\.immediate)?\s*\)\s*\{")
-OFF_MAIN = re.compile(r"withContext\(\s*Dispatchers\.(?:IO|Default)\b")
-EXECUTE = re.compile(r"\.store\.execute(?:Raw)?\s*\(")
 
 
 def scan_kotlin_handlers(path: str, language: str, lines: List[str]) -> Iterable[Finding]:
@@ -1099,45 +1022,22 @@ def scan_kotlin_handlers(path: str, language: str, lines: List[str]) -> Iterable
                                      "observer, and the SDK only logs it; catch errors inside the handler",
                                      candidate.strip())
                         break
-        match = MAIN_LAUNCH.search(line)
-        if match:
-            body = block(lines, index)
-            body[0] = line[match.end():]
-            for offset, candidate in enumerate(body):
-                if is_comment(candidate) or OFF_MAIN.search(candidate):
-                    if OFF_MAIN.search(candidate):
-                        break
-                    continue
-                if EXECUTE.search(candidate):
-                    yield report("execute-on-main", language, path, index + offset + 1,
-                                 "store.execute blocks the thread of the coroutine that calls it, so "
-                                 "on the main dispatcher it freezes the UI; call it inside "
-                                 "withContext(Dispatchers.IO)",
-                                 lines[index + offset].strip())
-                    break
 
 
 DART_TRANSACTION = re.compile(r"\.transaction(?:<[^>]*>)?\(")
-DITTO_CLOSE = re.compile(r"\b\w*[dD]itto\w*[!?]?\.close\(\)")
 STARTED_WORK = re.compile(
     r"\.registerObserver(?:V2|WithSignalNext)?\(|\.changes\.listen\(|\bTimer(?:\.periodic)?\("
     r"|Future(?:<[^>]*>)?\.delayed\(|\bunawaited\(|\bscheduleMicrotask\(")
 
 
 def scan_dart_transactions(path: str, language: str, lines: List[str]) -> Iterable[Finding]:
-    """Dart: close() or work that outlives the callback, inside a transaction callback."""
+    """Dart: work that outlives the callback, inside a transaction callback."""
     if language != "dart":
         return
     for index, line in enumerate(lines):
         if is_comment(line) or not DART_TRANSACTION.search(line):
             continue
         body = block(lines, index)
-        for offset, candidate in enumerate(body[1:], start=1):
-            if not is_comment(candidate) and DITTO_CLOSE.search(candidate):
-                yield report("close-inside-transaction", language, path, index + offset + 1,
-                             "close() while a transaction is open stops the Dart isolate (the UI "
-                             "isolate in an app); let the transaction end first", candidate.strip())
-                break
         for offset, candidate in enumerate(body[1:], start=1):
             if not is_comment(candidate) and STARTED_WORK.search(candidate):
                 yield report("work-started-in-transaction", language, path, index + offset + 1,
@@ -1386,9 +1286,8 @@ def scan_data_sync_info_reads(path: str, language: str, lines: List[str]) -> Ite
         if "system:data_sync_info" in span_text(span):
             yield report("unbounded-data-sync-info-read", language, path, index + 1,
                          "A read of system:data_sync_info can stop responding on a device "
-                         "connected to another peer (in testing: JavaScript and Swift on 5.1.0 and "
-                         "5.2.0, Kotlin on 5.1.0); give every read a deadline and treat a missed "
-                         "one as not confirmed", lines[index].strip())
+                         "connected to another peer (in testing with JavaScript and Swift); give "
+                         "every read a deadline and treat a missed one as not confirmed", lines[index].strip())
 
 
 FILE_SCANNERS: List[Callable[[str, str, List[str]], Iterable[Finding]]] = [
@@ -1407,7 +1306,6 @@ FILE_SCANNERS: List[Callable[[str, str, List[str]], Iterable[Finding]]] = [
     scan_data_sync_info_reads,
     scan_kotlin_results,
     scan_swift_observer_tasks,
-    scan_concurrent_writes,
 ]
 
 
@@ -1512,12 +1410,6 @@ CONTEXT_RULES: List[ContextRule] = [
                 "transactions-attachments", "Transaction Rules",
                 "`ditto.store.execute` inside a transaction callback"),
     ContextRule("concurrent-writes-in-loop", "CRITICAL",
-                "`launch {`, `async {`, `Task {`, or `addTask {` inside a `for`, `repeat`, or "
-                "`forEach`/`map` loop, with `.store.execute(` in its braces (Kotlin, Swift)",
-                "transactions-attachments", "Transaction Rules",
-                "Many writes started in parallel, such as a coroutine or `Task` per document",
-                languages=("kotlin", "swift")),
-    ContextRule("concurrent-writes-in-loop", "CRITICAL",
                 "`.forEach(async` with `.execute(` in its callback (JavaScript)",
                 "transactions-attachments", "Transaction Rules",
                 "for example with a missing `await` or `forEach(async ...)`",
@@ -1526,11 +1418,6 @@ CONTEXT_RULES: List[ContextRule] = [
                 "`.close()` within 8 lines after `AppLifecycleState.paused` (Dart)",
                 "sdk-setup", "Starting and Stopping Sync",
                 "`ditto.close()` on `AppLifecycleState.paused`",
-                languages=("dart",)),
-    ContextRule("close-inside-transaction", "CRITICAL",
-                "`<ditto>.close()` inside the braces of a `.transaction(` callback (Dart)",
-                "transactions-attachments", "Closing Ditto in Flutter",
-                "`ditto.close()` while a transaction, also a read-only one, is open",
                 languages=("dart",)),
     ContextRule("result-leaves-handler", "CRITICAL",
                 "An `.execute(` or `.observe(` whose mapping function returns the result or its "
@@ -1576,7 +1463,7 @@ CONTEXT_RULES: List[ContextRule] = [
                 "and no `catch`/`finally` (Dart), in a `{ result, signalNext in` handler with "
                 "`try` and no `catch`/`defer` (Swift), or in a `registerObserverWithSignalNext(` "
                 "handler with `await` and no `catch`/`finally` (JavaScript)",
-                "performance-observability", "Backpressure (SDK 5.1+)",
+                "performance-observability", "Backpressure",
                 "or that call `signalNext()` only when the work succeeds",
                 languages=("dart", "js", "swift")),
     ContextRule("unbounded-data-sync-info-read", "HIGH",
@@ -1615,12 +1502,6 @@ CONTEXT_RULES: List[ContextRule] = [
                 "without `try` or `runCatching` (Kotlin)",
                 "query-sync", "Observer lifecycle in Kotlin",
                 "A `registerObserver` handler that can throw",
-                languages=("kotlin",)),
-    ContextRule("execute-on-main", "HIGH",
-                "`.store.execute(` in a `lifecycleScope`/`viewModelScope`/`MainScope()` launch or a "
-                "`Dispatchers.Main` block, before any `withContext(Dispatchers.IO)` (Kotlin)",
-                "performance-observability", "Executing DQL in Kotlin",
-                "`store.execute` called on the main thread",
                 languages=("kotlin",)),
     ContextRule("observer-task-without-backpressure", "HIGH",
                 "An `async` handler passed to `registerObserver(` (JavaScript)",
@@ -1713,8 +1594,6 @@ def print_rules() -> None:
                 conditions.append("case-insensitive")
             if rule.requires_dql:
                 conditions.append("line also contains a DQL keyword")
-            if rule.unless:
-                conditions.append(f"not if `{cell(rule.unless.pattern)}` matches")
             if rule.refine_note:
                 conditions.append(rule.refine_note)
             if languages:

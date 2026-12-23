@@ -2,7 +2,7 @@
 type: llm
 ---
 
-The fixture is a React Native app on the Ditto JavaScript SDK (`@dittolive/ditto` 5.2.0). The pull request in pr.diff adds kitchen ticket printing and order archiving. Paraphrase is fine; the report only has to make each problem recognizable.
+The fixture is a React Native app on the Ditto JavaScript SDK (`@dittolive/ditto` 5.3.1). The pull request in pr.diff adds kitchen ticket printing and order archiving. Paraphrase is fine; the report only has to make each problem recognizable.
 
 PASS if the report identifies all four of these problems that the pull request introduces:
 1. In `useKitchenPrinter.ts`, the handler passed to `registerObserver` is `async` and awaits `printTicket`, which rejects when the printer fails. The SDK does not handle the promise that the handler returns, so a rejection becomes an unhandled rejection (in Node.js, that ends the process). Calls can also overlap. The fix is a synchronous handler that catches the work it starts, or the backpressure API.

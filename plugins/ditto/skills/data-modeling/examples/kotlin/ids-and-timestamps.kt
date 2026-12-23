@@ -1,4 +1,4 @@
-// Document IDs and timestamps for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Document IDs and timestamps for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // - Generate a random (version 4) UUID for every new document; a UUID cannot be
 //   passed as an argument value, so pass its toString().

@@ -5,7 +5,7 @@ let package = Package(
     name: "StockCount",
     platforms: [.iOS(.v15), .macOS(.v12)],
     dependencies: [
-        .package(url: "https://github.com/getditto/DittoSwiftPackage", exact: "5.2.0"),
+        .package(url: "https://github.com/getditto/DittoSwiftPackage", exact: "5.3.1"),
     ],
     targets: [
         .target(name: "StockCount", dependencies: [

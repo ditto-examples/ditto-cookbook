@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Swift, DittoSwift 5.2.0)
+// Ditto SDK: 5.3.1 (Swift, DittoSwift 5.3.1)
 //
 // Services that own the subscriptions and run evictions on a schedule.
 //

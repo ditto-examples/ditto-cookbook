@@ -5,11 +5,11 @@ description: "Ditto SDK setup, lifecycle, and production security (Flutter, Java
 
 # Ditto SDK Setup, Lifecycle, and Security
 
-Opening Ditto, authenticating, starting and stopping sync, shutting down, transports and presence, and securing a production deployment. Targets Ditto SDK 5.2.0 in every SDK; the code for each SDK is on its page.
+Opening Ditto, authenticating, starting and stopping sync, shutting down, transports and presence, and securing a production deployment. Targets Ditto SDK 5.3.1 in every SDK; the code for each SDK is on its page.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -37,14 +37,13 @@ Startup:
 - [ ] 5. Long-lived ditto.sync.registerSubscription(...)
 - [ ] 6. ditto.sync.start()
 - [ ] If a step after 2 fails: close the instance, then report the error
-- [ ] SDK 5.1: ALTER SYSTEM SET ... after step 3, before step 6
 ```
 
 | | Flutter | JavaScript | Kotlin | Swift |
 |---|---|---|---|---|
 | Open | `await Ditto.open(DittoConfig(...))` | `await Ditto.open(config)` (Web: `await init()` first) | `DittoFactory.create(config)` | `try await Ditto.open(config:)` |
 | Start sync | `ditto.sync.start()` (`void`; throws) | `ditto.sync.start()` | `ditto.sync.start()` (throws) | `try ditto.sync.start()` |
-| Login failure | `AuthResponse.exception`; does not throw | Result `error`; does not throw | **Throws** | Completion handler `error` |
+| Login failure | `AuthResponse.exception`; does not throw | Result `error`; does not throw | **Throws** | **Throws** |
 
 More: `§ Platform Differences`.
 
@@ -52,13 +51,12 @@ More: `§ Platform Differences`.
 
 ### 1. Open Ditto once and share the instance (CRITICAL)
 
-Only one `Ditto` instance can use a persistence directory at a time. What a second open of an open directory does differs by SDK; never rely on it to fail.
-> **Note (SDK 5.1.0):** In Flutter, `Ditto.open()` on a directory that is already open may never complete instead of throwing.
+Only one `Ditto` instance can use a persistence directory at a time. Opening an open directory again fails. In testing, it failed after about a second in every SDK.
 
 **✅ DO**: open at app start and pass the instance through DI or a service; let concurrent callers wait for one pending open (reset it on failure); where a tool restarts your code without ending the process (Flutter hot restart), use a new `persistenceDirectory` per start in debug builds, and a fixed one in release.
 **❌ DON'T**: open per screen or request; reopen before closing has completed; touch, partly delete, or copy the persistence directory (sync silently diverges); in Swift, hold only `ditto.store` or `ditto.sync` (they reference `Ditto` weakly; without a strong reference the instance shuts down at once).
 
-Flutter: `Ditto.open()` initializes the SDK (SDK 5.1+); call `await Ditto.init()` first only before `Ditto.openSync()`, `DittoLogger`, or `Ditto.defaultRootDirectory`, or for custom Web asset URLs.
+Flutter: `Ditto.open()` initializes the SDK; call `await Ditto.init()` first only before `Ditto.openSync()`, `DittoLogger`, or `Ditto.defaultRootDirectory`, or for custom Web asset URLs.
 
 `§ One instance per persistence directory`, `§ Opening Ditto in Flutter`, `§ Opening Ditto in Swift` · Example: *One shared instance in <SDK>* on the SDK page
 
@@ -82,15 +80,15 @@ With a server connection, starting sync fails until a handler is set. It runs be
 **✅ DO**: set the handler before you start sync; fetch a fresh token inside it; check the login result the way your SDK reports it; catch your own errors.
 **❌ DON'T**: let an error escape from the handler (Ditto does not receive it, and it becomes unhandled); cache one token for the app's lifetime; ship the development provider or the Portal development token.
 
-`auth.logout()` **stops sync**; start it again after the next login. Logout with a cleanup callback (SDK 5.2+) runs after sync stops and may only `EVICT`; it swallows exceptions, so verify the result.
+`auth.logout()` **stops sync**; start it again after the next login. Logout with a cleanup callback runs after sync stops and may only `EVICT`; it swallows exceptions, so verify the result.
 
 `§ Authentication`, `§ Authentication in Production` · Code: *Authentication in <SDK>* · Details: [reference/startup-and-lifecycle.md](reference/startup-and-lifecycle.md#authentication)
 
 ### 4. Pass system parameters in DittoConfig on every open (CRITICAL)
 
-System parameters are in memory only and reset on restart or reopen. The system parameters of `DittoConfig` (SDK 5.2+) are applied before Ditto starts, so startup-only parameters take effect, and an unknown name or a wrong type makes opening fail. Startup-only parameters set later with `ALTER SYSTEM` have no effect.
+System parameters are in memory only and reset on restart or reopen. The system parameters of `DittoConfig` are applied before Ditto starts, so startup-only parameters take effect, and an unknown name or a wrong type makes opening fail. Startup-only parameters set later with `ALTER SYSTEM` have no effect.
 
-**✅ DO**: pass the app's settings in one map on every open; use `ALTER SYSTEM` only to change a value while the app runs; confirm with `SHOW <parameter>`. On SDK 5.1: `ALTER SYSTEM` after opening and before sync starts, queries, or observers (subscriptions may come first).
+**✅ DO**: pass the app's settings in one map on every open; use `ALTER SYSTEM` only to change a value while the app runs; confirm with `SHOW <parameter>`.
 **❌ DON'T**: run `ALTER SYSTEM` once in a migration; change `DQL_STRICT_MODE` (default `false`) after sync, queries, or observers have run.
 
 `§ Applying System Parameters`, `§ System Parameters Reference`, `§ Strict Mode` · Code: *DittoConfig in <SDK>* on the SDK page
@@ -113,15 +111,15 @@ A new, empty transport configuration has **every transport disabled**, including
 **✅ DO**: `ditto.updateTransportConfig`, changing only what you need (all peer-to-peer transports, `peerToPeer.bluetoothLE`, `listen.tcp`, `connect.tcpServers`).
 **❌ DON'T**: assign a fresh transport configuration (Flutter: `TransportConfig()`); treat `global.syncGroup` as a security boundary.
 
-Invalid values do not throw; they only log. WebSocket sync between Small Peers is off by default; enable it only with TLS. Use Multicast (Beta) (SDK 5.1+) only with Ditto support.
+Invalid values do not throw; they only log. WebSocket sync between Small Peers is off by default; enable it only with TLS. Use Multicast (Beta) only with Ditto support.
 
-`§ Transport Configuration`, `§ Multicast (Beta) (SDK 5.1+)` · Code: *Transports and Presence in <SDK>* · Details: [reference/transports-and-presence.md](reference/transports-and-presence.md)
+`§ Transport Configuration`, `§ Multicast (Beta)` · Code: *Transports and Presence in <SDK>* · Details: [reference/transports-and-presence.md](reference/transports-and-presence.md)
 
 ### 7. Raise the TCP connection limit on hubs with more than six clients (CRITICAL)
 
-> **Note (SDK 5.1.0 and 5.2.0):** A device accepts 6 TCP connections by default (`MESH_CHOOSER_MAX_WLAN_CONNECTIONS`). In testing, extra clients got no data and no API error; only a `WARN` log `... at capacity for this transport`. On 5.2.0, connections it opened itself also count when it accepts one, so a hub that also dials out admits fewer.
+> **Note:** A device accepts 6 TCP connections by default (`MESH_CHOOSER_MAX_WLAN_CONNECTIONS`). In testing, extra clients got no data and no API error; only a `WARN` log `... at capacity for this transport`. Connections it opened itself also count when it accepts one, so a hub that also dials out admits fewer.
 
-**✅ DO**: on the hub, pass `MESH_CHOOSER_MAX_WLAN_CONNECTIONS` (for example 12) in the system parameters of `DittoConfig` on every open (SDK 5.2+); on SDK 5.1, `ALTER SYSTEM` after opening and **before** sync starts.
+**✅ DO**: on the hub, pass `MESH_CHOOSER_MAX_WLAN_CONNECTIONS` (for example 12) in the system parameters of `DittoConfig` on every open.
 **❌ DON'T**: raise it after sync started (rejected clients stayed out in testing).
 
 `§ Transport Configuration` · Details: [reference/transports-and-presence.md](reference/transports-and-presence.md#transport-configuration)
@@ -147,25 +145,25 @@ The webhook returns per-collection `read` and `write` rules (each with `everythi
 
 ### 10. Revoke by rejecting in the webhook first (CRITICAL)
 
-Certificate revocation (SDK 5.1+) covers server-authenticated identities only and certificates issued before it; it is permanent.
+Certificate revocation covers server-authenticated identities only and certificates issued before it; it is permanent.
 
 **✅ DO**: reject the identity in the webhook, then revoke via the Ditto Server HTTP API; keep `PEER_CERTIFICATE_REVOCATION_CHECK_ENABLED` enabled (default).
 **❌ DON'T**: disable revocation checking in production; expect revocation with a shared key.
 
-`§ Certificate Revocation (SDK 5.1+)` · Details: [reference/security.md](reference/security.md#certificate-revocation-sdk-51)
+`§ Certificate Revocation` · Details: [reference/security.md](reference/security.md#certificate-revocation)
 
 ### 11. Validate input, protect data at rest, secure the webhook (CRITICAL)
 
-Only Swift and Kotlin can encrypt the local store at rest (SDK 5.2+): a 32-byte key in `DittoConfig.encryptionKey` on every open, kept in the Keychain or Android Keystore; switching an existing store means deleting it (`deleteStore`) and syncing again.
+JavaScript (not in browsers), Kotlin, and Swift can encrypt the local store at rest: a 32-byte key in `DittoConfig.encryptionKey` on every open, kept in secure storage such as the Keychain or Android Keystore; switching an existing store means deleting it (`deleteStore`) and syncing again.
 
 **✅ DO**: validate before writes and pass values as `:parameters`; treat peer documents as untrusted; without Ditto encryption, rely on OS protection and encrypt sensitive fields in the app (keys in secure storage); serve the webhook over HTTPS, validate tokens, and verify the `ditto-signature` header.
 **❌ DON'T**: interpolate input into DQL; store tokens or keys in documents.
 
 `§ Input Validation and Query Parameters`, `§ Data at Rest`, `§ Webhook Security` · Details: [reference/security.md](reference/security.md#data-at-rest)
 
-### 12. Shut down in order, only when the app is done with Ditto (HIGH; CRITICAL in Flutter)
+### 12. Shut down in order, only when the app is done with Ditto (HIGH)
 
-Release observers, subscriptions, presence and transport-condition observers, fetchers, and the connection request handler explicitly. Closing is final, stops sync, and releases resources, but **does not** wait for unsent changes. In-flight work: Flutter fails pending `execute()` calls, and stops the isolate if a transaction is open (on 5.2.0, reopening in the same process can also stop: `§ Changes in SDK 5.2.0`); JavaScript and Kotlin wait; Swift has no `close()` (5.1.0, 5.2.0): releasing the last reference shuts Ditto down and waits for an open transaction. Flutter's `close()` also does not end `changes` streams and **resets** `DittoLogger.customLogCallback`.
+Release observers, subscriptions, presence and transport-condition observers, fetchers, and the connection request handler explicitly. Closing is final, stops sync, and releases resources, but **does not** wait for unsent changes. In-flight work: every SDK waits for an open transaction, but pending writes differ: Flutter fails their calls, also of writes it stores; JavaScript completes them; Kotlin interrupts some, which are then not stored. Swift has no `close()`: releasing the last reference shuts Ditto down. Flutter's `close()` also does not end `changes` streams and **resets** `DittoLogger.customLogCallback`.
 
 **✅ DO**: await pending work (if data must reach a peer, its confirmed commit ID), release observers, then close. A growing count in `ditto.store.observers` across screens reveals observers never released.
 **❌ DON'T**: rely on garbage collection; send the Flutter `Ditto` or `Store` to another isolate.
@@ -182,9 +180,9 @@ Release observers, subscriptions, presence and transport-condition observers, fe
 
 ### 14. Plan for platform requirements and Web limits (MEDIUM)
 
-Pin the exact SDK version; request Bluetooth, Wi-Fi, local network, and nearby-device permissions before sync. Android, SDK 5.2+: multicast permissions are requested separately. Flutter 5.2: the root is application support, also for a relative `persistenceDirectory`, so pass the absolute 5.1 path or 5.1 data is not found. Flutter Web and the JavaScript SDK in browsers: in-memory store, no indexes; Flutter Web syncs only over WebSocket with Ditto Server.
+Pin the exact SDK version; request Bluetooth, Wi-Fi, local network, and nearby-device permissions before sync. Android: multicast permissions are requested separately. Flutter: the root is application support, also for a relative `persistenceDirectory`; an app upgraded from 5.1 passes the absolute old path, or its data is not found. Flutter Web and the JavaScript SDK in browsers: in-memory store, no indexes; Flutter Web syncs only over WebSocket with Ditto Server.
 
-`§ Requirements`, `§ DittoConfig`, `§ Upgrading from SDK 5.1` · Code: *Installing the <SDK> SDK* · Details: [reference/startup-and-lifecycle.md](reference/startup-and-lifecycle.md#requirements)
+`§ Requirements`, `§ DittoConfig`, `§ Upgrading to SDK 5.3` · Code: *Installing the <SDK> SDK* · Details: [reference/startup-and-lifecycle.md](reference/startup-and-lifecycle.md#requirements)
 
 ## Diagnose: Sync Never Starts or Devices Do Not Connect
 
@@ -198,11 +196,11 @@ Pin the exact SDK version; request Bluetooth, Wi-Fi, local network, and nearby-d
 | Sync stopped after sign-out | `logout()` stops sync |
 | `WARN` `BadSignature` / `DecryptError` | Mismatched shared keys |
 | `WARN` `at capacity for this transport` | Hub TCP limit (rule 7) |
-| No peers, no error | Fresh transport configuration, missing permissions, radios off: observe transport conditions; check Android permissions (SDK 5.1+) |
+| No peers, no error | Fresh transport configuration, missing permissions, radios off: observe transport conditions; check Android permissions |
 | `TRANSPORTS_DISCOVERED_PEERS` connects nothing | LAN transport disabled; use `connect.tcpServers` |
 | No relay through a middle device | It lacks write permission |
 
-`§ Diagnosing transport problems (SDK 5.1+)`, `§ When Data Does Not Sync` · Details: [reference/transports-and-presence.md](reference/transports-and-presence.md#diagnosing-transport-problems-sdk-51)
+`§ Diagnosing transport problems`, `§ When Data Does Not Sync` · Details: [reference/transports-and-presence.md](reference/transports-and-presence.md#diagnosing-transport-problems)
 
 ## Checklist
 
@@ -210,13 +208,13 @@ Pin the exact SDK version; request Bluetooth, Wi-Fi, local network, and nearby-d
 - [ ] Server + webhook, or small peers with provisioned `privateKey` and license token
 - [ ] No keys, tokens, or development provider in release builds
 - [ ] Expiration handler set before `sync.start()`; checks the login result the way the SDK reports it (*Login failure* above); never throws
-- [ ] System parameters in `DittoConfig.systemParameters` on every open (5.1: `ALTER SYSTEM` before sync)
+- [ ] System parameters in `DittoConfig.systemParameters` on every open
 - [ ] Sync started after its prerequisites (Flutter: `start()` not awaited); no `close()` when the app goes to the background
 - [ ] Pending work awaited and observers cancelled before `close()`
 - [ ] Transports via `updateTransportConfig()`; hub TCP limit raised before sync
 - [ ] No secrets in peer or identity metadata
 - [ ] Permissions scoped by `_id`, narrowest per role; revocation checking on
-- [ ] Inputs parameterized; sensitive data encrypted (store key on Swift/Kotlin, or fields); webhook signatures verified
+- [ ] Inputs parameterized; sensitive data encrypted (store key on JavaScript/Kotlin/Swift, or fields); webhook signatures verified
 
 ## More
 

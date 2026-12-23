@@ -1,4 +1,4 @@
-// Subscription anti-patterns for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Subscription anti-patterns for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Every example compiles and runs, but wastes bandwidth and storage, churns
 // the mesh, or leaks subscriptions. The corrected versions are in

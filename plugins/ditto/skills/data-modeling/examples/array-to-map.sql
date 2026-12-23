@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Arrays vs maps keyed by ID
 --
@@ -48,7 +48,7 @@ INSERT INTO orders DOCUMENTS (:patch) ON ID CONFLICT DO UPDATE_LOCAL_DIFF
 -- ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$) before it
 -- places it inside a backtick-quoted path segment. This prevents DQL injection.
 --
--- Note (SDK 5.1.0 and 5.2.0): a removal does not win over a concurrent edit
+-- Note: a removal does not win over a concurrent edit
 -- of the same entry on another device; the entry stays with only the edited
 -- fields (or with them set to null). Readers must skip such entries, and a
 -- `removed` flag is safer when concurrent edits are likely.

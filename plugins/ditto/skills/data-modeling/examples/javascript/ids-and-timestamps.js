@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (JavaScript, @dittolive/ditto 5.2.0)
+// Ditto SDK: 5.3.1 (JavaScript, @dittolive/ditto 5.3.1)
 // UUIDs, display numbers, and fixed-precision UTC timestamps in JavaScript.
 //
 // The DQL that uses these values is in ../id-generation-patterns.sql and

@@ -1,12 +1,12 @@
 # Ditto on JavaScript
 
-This page shows how to apply the guide with the JavaScript SDK, `@dittolive/ditto` 5.2.0: the API calls, the patterns for React components and for the lifecycles of Node.js, browsers, and React Native, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [Kotlin](kotlin.md), and [Swift](swift.md).
+This page shows how to apply the guide with the JavaScript SDK, `@dittolive/ditto` 5.3.1: the API calls, the patterns for React components and for the lifecycles of Node.js, browsers, and React Native, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [Flutter](flutter.md), [Kotlin](kotlin.md), and [Swift](swift.md).
 
 The examples are ES modules. Each one imports what it uses from `@dittolive/ditto`, from Node.js (`node:...`), or from `react`. Placeholders such as `'YOUR_DATABASE_ID'`, `fetchAuthToken()`, and `showError()` stand for values and code from your own app. UI examples are React function components with hooks; the same placement of registration and release applies to other frameworks.
 
 ## Installing the JavaScript SDK
 
-One npm package, `@dittolive/ditto`, serves three runtimes. Version 5.2.0 has the following requirements:
+One npm package, `@dittolive/ditto`, serves three runtimes. Version 5.3.1 has the following requirements:
 
 | Runtime | Requirement | Storage | Transports |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Pin the exact version in `package.json`, and commit the lock file, so every deve
 ```json
 {
   "dependencies": {
-    "@dittolive/ditto": "5.2.0"
+    "@dittolive/ditto": "5.3.1"
   }
 }
 ```
@@ -37,7 +37,7 @@ Pin the exact version in `package.json`, and commit the lock file, so every deve
 
 - Call `await init()` once, before any other API. In browsers it loads the WebAssembly module; in Node.js it does nothing and resolves at once, so the same startup code runs everywhere. Later calls return the same promise.
 - `await Ditto.open(config)` is the standard way to create an instance. `Ditto.openSync(config)` returns the instance without a promise, and blocks the thread while it opens.
-- `Ditto.VERSION` is the SDK version (`'5.2.0'`), a static property.
+- `Ditto.VERSION` is the SDK version (`'5.3.1'`), a static property.
 
 ```javascript
 import { Ditto, DittoConfig, init } from '@dittolive/ditto';
@@ -57,16 +57,16 @@ On Node.js, `ditto.store.execute()` runs the query outside the JavaScript thread
 
 ### DittoConfig in JavaScript
 
-`new DittoConfig({ ... })` takes the fields of [DittoConfig](../setup-and-lifecycle.md#dittoconfig) as named options (SDK 5.2+). The positional form `new DittoConfig(databaseID, connect, persistenceDirectory)` works on every 5.x release and cannot take system parameters.
+`new DittoConfig({ ... })` takes the fields of [DittoConfig](../setup-and-lifecycle.md#dittoconfig) as named options. The positional form `new DittoConfig(databaseID, connect, persistenceDirectory)` cannot take system parameters or an encryption key.
 
 | Field | Type | Default | JavaScript specifics |
 |---|---|---|---|
 | `databaseID` | `string` | Required (`DittoConfig.default` uses the all-zero UUID) | |
 | `connect` | object | Required | `{ mode: 'server', url }`, or `{ mode: 'smallPeersOnly', privateKey }` (`privateKey: null` or omitted: no key) |
 | `persistenceDirectory` | `string` | `ditto-<databaseID in lowercase>` inside `Ditto.DEFAULT_ROOT_DIRECTORY` | A relative path is resolved against `Ditto.DEFAULT_ROOT_DIRECTORY`: `~/Library/Application Support/ditto` on macOS, `~/AppData/Roaming/ditto` on Windows, and `~/.local/share/ditto` on Linux for Node.js; the Application Support directory (iOS, macOS) or the internal files directory (Android) for React Native. In browsers it is only a name for the in-memory store. `ditto.absolutePersistenceDirectory` returns the resolved path. |
-| `systemParameters` (SDK 5.2+) | object | `{}` | Values are strings, numbers, `bigint`s, booleans, and arrays and objects of those; not `null` or bytes. An unknown name or a wrong type makes `Ditto.open()` reject with a `DittoError` whose `code` is `validation/invalid-ditto-config` (see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)). |
+| `systemParameters` | object | `{}` | Values are strings, numbers, `bigint`s, booleans, and arrays and objects of those; not `null` or bytes. An unknown name or a wrong type makes `Ditto.open()` reject with a `DittoError` whose `code` is `validation/invalid-ditto-config` (see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)). |
 
-The named form is new in SDK 5.2: on 5.1.0, `new DittoConfig({ ... })` throws `TypeError: Expected id to be a string, but got: object` (see [In JavaScript, the named DittoConfig form throws on SDK 5.1.0](../../knowledge/observations/javascript-sdk.md#in-javascript-the-named-dittoconfig-form-throws-on-sdk-510)). `ditto.config` returns the configuration, frozen; `config.copy()` gives a copy that you can change. The JavaScript SDK has no encryption at rest (see [Data at Rest](../security.md#data-at-rest)), and no API to delete a store: delete the persistence directory after `close()` has completed.
+`ditto.config` returns the configuration, frozen and without the encryption key; `config.copy()` gives a copy that you can change.
 
 ```javascript
 import { Ditto, DittoConfig } from '@dittolive/ditto';
@@ -112,12 +112,36 @@ export async function openWithSystemParameters({ strictMode }) {
 }
 ```
 
+**Encryption at rest**: on Node.js, Electron, and React Native, pass `encryptionKey` to encrypt the local store and its attachments (see [Data at Rest](../security.md#data-at-rest)). Your app creates the 32 bytes, keeps them in secure storage, and passes them on every open; Ditto cannot recover a lost key, encrypt an existing store, or change its key. `Ditto.open()` rejects with a `DittoError` whose `code` is `encryption/key-required`, `encryption/key-unexpected`, or `encryption/key-invalid` when the key does not fit the store (see [In JavaScript, an encrypted store opens only with its key](../../knowledge/observations/javascript-sdk.md#in-javascript-an-encrypted-store-opens-only-with-its-key)). To change between an encrypted and an unencrypted store, close Ditto, delete the store with `Ditto.deleteStore(databaseID, persistenceDirectory)`, and sync the data again; changes that no other device has are lost.
+
+```javascript
+import { Ditto, DittoConfig, DittoEncryptionKey } from '@dittolive/ditto';
+
+// ✅ GOOD: The app owns the key. readOrCreateStoreKey() stands for your own
+// code: it returns the same 32 random bytes (a Uint8Array) from the secure
+// storage of the platform on every start, and creates them on the first.
+export async function openEncryptedStore({ readOrCreateStoreKey }) {
+  const encryptionKey = DittoEncryptionKey.raw(await readOrCreateStoreKey());
+  try {
+    return await Ditto.open(
+      new DittoConfig({
+        databaseID: 'YOUR_DATABASE_ID',
+        connect: { mode: 'server', url: 'YOUR_SERVER_URL' },
+        encryptionKey,
+      }),
+    );
+  } finally {
+    await encryptionKey.destroy(); // the open store keeps what it needs
+  }
+}
+```
+
 Pass sync scopes the same way, so that they are in effect before sync starts (see [Sync Scopes](../sync-and-subscriptions.md#sync-scopes)):
 
 ```javascript
 import { DittoConfig } from '@dittolive/ditto';
 
-// ✅ GOOD: Pass sync scopes in the configuration on every open (SDK 5.2+),
+// ✅ GOOD: Pass sync scopes in the configuration on every open,
 // so that they are in effect before sync starts.
 export const scopedConfig = new DittoConfig({
   databaseID: 'YOUR_DATABASE_ID',
@@ -185,7 +209,7 @@ export async function loadOrdersWithNewInstance() {
 }
 ```
 
-In our testing with SDK 5.1.0 and 5.2.0, `Ditto.open()` on a directory that the same process already had open rejected after 1.02 to 1.04 seconds with a `DittoError` whose `code` is `store/persistence-directory-locked`, and `Ditto.openSync()` threw the same error after blocking for that time (see [In JavaScript, opening an open directory again fails](../../knowledge/observations/javascript-sdk.md#in-javascript-opening-an-open-directory-again-fails)).
+In our testing, `Ditto.open()` on a directory that the same process already had open rejected after 1.02 to 1.04 seconds with a `DittoError` whose `code` is `store/persistence-directory-locked`, and `Ditto.openSync()` threw the same error after blocking for that time (see [In JavaScript, opening an open directory again fails](../../knowledge/observations/javascript-sdk.md#in-javascript-opening-an-open-directory-again-fails)).
 
 **Development reloads**: React's Strict Mode runs every effect twice in development (mount, clean up, mount again), so code that registers in an effect must release in its cleanup, as the components on this page do. A dev server that re-runs the module that opens Ditto, such as hot module replacement, opens a second instance; keep the provider in a module that is not reloaded, or close the old instance first.
 
@@ -215,7 +239,7 @@ export class DittoService {
     Logger.minimumLogLevel = production ? 'Warning' : 'Debug';
 
     // 3. Open the single shared instance. System parameters are not persisted,
-    //    so pass them on every open; Ditto applies them before it starts (SDK 5.2+).
+    //    so pass them on every open; Ditto applies them before it starts.
     const ditto = await Ditto.open(
       new DittoConfig({
         databaseID: 'YOUR_DATABASE_ID',
@@ -293,7 +317,7 @@ export async function ensureIndexes(ditto) {
 
 ## Authentication in JavaScript
 
-Register the handler with `await ditto.auth.setExpirationHandler(async (ditto, secondsRemaining) => { ... })`. `secondsRemaining` is a number of seconds until the credentials expire; it is `0` when Ditto is not authenticated yet. `await ditto.auth.login(token, provider)` resolves to `{ clientInfo, error }`. **It does not throw when your authentication webhook rejects the token or the server is unreachable**: check `result.error`, a `DittoError` (code `authentication/failed-to-authenticate`) or `null`; `result.clientInfo` contains the optional `clientInfo` JSON returned by your webhook. The SDK awaits the handler and catches what it throws: an error thrown from the handler only produces a Ditto log line at the Error level, so report failures to your app yourself (see [In JavaScript, an error thrown by the expiration handler is only logged](../../knowledge/observations/javascript-sdk.md#in-javascript-an-error-thrown-by-the-expiration-handler-is-only-logged)). The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
+Register the handler with `await ditto.auth.setExpirationHandler(async (ditto, secondsRemaining) => { ... })`. `secondsRemaining` is a number of seconds until the credentials expire; it is `0` when Ditto is not authenticated yet. `await ditto.auth.login(token, provider)` resolves to `{ clientInfo, error }`. **It does not throw when your authentication webhook rejects the token or the server is unreachable**: check `result.error`, a `DittoError` (code `authentication/failed-to-authenticate`) or `null`. When `isAuthenticationLoginError(result.error)` is `true`, its `failureCode` tells rejected credentials from failures that are worth retrying (`retryable_or_unknown`), and its `clientInfoJson` holds the webhook's optional `clientInfo`; `result.clientInfo` contains the optional `clientInfo` JSON returned by your webhook. The SDK awaits the handler and catches what it throws: an error thrown from the handler only produces a Ditto log line at the Error level, so report failures to your app yourself (see [In JavaScript, an error thrown by the expiration handler is only logged](../../knowledge/observations/javascript-sdk.md#in-javascript-an-error-thrown-by-the-expiration-handler-is-only-logged)). The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
 
 ```javascript
 import { Logger } from '@dittolive/ditto';
@@ -458,9 +482,10 @@ export function closeOnSignals(service) {
 | Object | How to release | Notes |
 |---|---|---|
 | `Ditto` | `await ditto.close()` | Releases everything below as well |
-| `StoreObserver` | `observer.cancel()` | Also `using observer = ...` (SDK 5.1+) |
-| `SyncSubscription` | `subscription.cancel()` | Required to stop syncing the data it matched; also `using` (SDK 5.1+) |
-| `Observer` from `presence.observe()`, `auth.observeStatus()`, and `observeTransportConditions()` | `observer.stop()` | Also `using` (SDK 5.1+). Its `isStopped` is inverted: `true` while the observer is active, `false` after `stop()` (see [In JavaScript, Observer.isStopped is true while the observer is active](../../knowledge/observations/javascript-sdk.md#in-javascript-observerisstopped-is-true-while-the-observer-is-active)) |
+| `StoreObserver` | `observer.cancel()` | Also `using observer = ...`; `await observer.close()` cancels it and frees its native memory at once |
+| `SyncSubscription` | `subscription.cancel()` | Required to stop syncing the data it matched; also `using`, or `await subscription.close()` |
+| `QueryResult`, `QueryResultItem`, `Differ`, `Attachment` | Garbage collection, or `await result.close()` | Optional: `close()` frees native memory at once. Values that you read before stay usable; reading a closed object throws (see [In JavaScript, close() on results and handles frees them, and later reads throw](../../knowledge/observations/javascript-sdk.md#in-javascript-close-on-results-and-handles-frees-them-and-later-reads-throw)) |
+| `Observer` from `presence.observe()`, `auth.observeStatus()`, and `observeTransportConditions()` | `observer.stop()` | Also `using`; `isStopped` tells whether it was stopped |
 | `AttachmentFetcher` | `fetcher.stop()` | Only needed to cancel a fetch in progress |
 | Connection request handler | `ditto.presence.connectionRequestHandler = null` | |
 | Custom log callback | `await Logger.setCustomLogCallback(undefined)` | `close()` does not remove it |
@@ -468,7 +493,7 @@ export function closeOnSignals(service) {
 Release store observers and subscriptions explicitly: an observer or a subscription whose JavaScript object has been garbage-collected keeps running until you cancel it through `ditto.store.observers` or `ditto.sync.subscriptions`, or close Ditto (see [In JavaScript, garbage-collected subscriptions and observers keep running](../../knowledge/observations/javascript-sdk.md#in-javascript-garbage-collected-subscriptions-and-observers-keep-running)). These two lists return other objects than the registration did, but `cancel()` on them works. `ditto.store.attachmentFetchers` lists the active fetchers.
 
 `ditto.close()` in JavaScript:
-- **Waits for pending work**: in our testing with SDK 5.0.3 to 5.2.0, `close()` waited for `execute()` calls and transactions in progress, also for writes started right after `close()` was called (see [In JavaScript, close() completes pending writes](../../knowledge/observations/javascript-sdk.md#in-javascript-close-completes-pending-writes) and [In JavaScript, close() waits for open transactions](../../knowledge/observations/javascript-sdk.md#in-javascript-close-waits-for-open-transactions)). A transaction or an expiration handler that never ends therefore keeps `close()` from completing.
+- **Waits for pending work**: in our testing, `close()` waited for `execute()` calls and transactions in progress, also for writes started right after `close()` was called (see [In JavaScript, close() completes pending writes](../../knowledge/observations/javascript-sdk.md#in-javascript-close-completes-pending-writes) and [In JavaScript, close() waits for open transactions](../../knowledge/observations/javascript-sdk.md#in-javascript-close-waits-for-open-transactions)). A transaction or an expiration handler that never ends therefore keeps `close()` from completing.
 - **Is safe to repeat**: a second `close()` resolves, and `ditto.isClosed` tells whether it was called.
 - **After closing**, observers and subscriptions report `isCancelled === true`, and `cancel()` and `stop()` still work. Other calls fail with a plain `Error` (`Can't perform operation using a Ditto instance that has been closed.`), not a `DittoError`: `execute()`, `transaction()`, and `newAttachment()` return a rejected promise, while registrations and properties such as `sync.isActive` throw at once (see [In JavaScript, calls after close() throw or reject with a plain Error](../../knowledge/observations/javascript-sdk.md#in-javascript-calls-after-close-throw-or-reject-with-a-plain-error)). Query results read before closing stay readable.
 - **Does not wait for changes to be sent**: a write right before `close()` stays on the device until the next sync.
@@ -520,7 +545,7 @@ export async function endShift(ditto, lastCommitId) {
 }
 ```
 
-> **Note (SDK 5.1.0 and 5.2.0):** A read of `system:data_sync_info` on a device that is connected to another peer can stop responding. In our testing, the second read after connecting never completed, or an observer of it was called once and then no more, in 4 of 10 runs on SDK 5.2.0 with the other peer in another process, in 17 of 40 runs with both peers in one process, and in 1 of 16 runs on 5.1.0; reading more slowly did not prevent it. Afterwards, every later read of `system:data_sync_info` on that device hung, an observer of it was no longer called, and `close()` did not complete, while queries of other collections kept working (see [In JavaScript, a read of system:data_sync_info can stop responding](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-of-systemdata_sync_info-can-stop-responding)). Bound every wait for it, as `waitUntilServerHas()` does, and treat a timeout as "not confirmed".
+> **Note (SDK 5.3.1):** A read of `system:data_sync_info` on a device that is connected to another peer can stop responding. In our testing, the second read after connecting never completed, or an observer of it was called once and then no more, in 12 of 36 runs, with the other peer in the same or in another process. Afterwards, every later read of `system:data_sync_info` on that device hung, an observer of it was no longer called, and `close()` did not complete, while queries of other collections kept working (see [In JavaScript, a read of system:data_sync_info can stop responding](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-of-systemdata_sync_info-can-stop-responding)). Bound every wait for it, as `waitUntilServerHas()` does, and treat a timeout as "not confirmed".
 
 ```javascript
 // ✅ GOOD: Release resources in reverse order of creation, then close.
@@ -660,7 +685,7 @@ export async function evictInBatches(ditto, cutoff) {
 }
 ```
 
-**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` object holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE (SDK 5.1+)](../indexing-and-performance.md#advise-sdk-51) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Profiles contain integers that come back as `bigint`, which `JSON.stringify` cannot write without a replacer. Use these helpers during development only.
+**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` object holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE](../indexing-and-performance.md#advise) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Profiles contain integers that come back as `bigint`, which `JSON.stringify` cannot write without a replacer. Use these helpers during development only.
 
 ```javascript
 // ✅ GOOD (development only): print index suggestions for a query.
@@ -690,7 +715,7 @@ export async function profileQuery(ditto, query, args = {}) {
 }
 ```
 
-**Execution model**: on Node.js, `ditto.store.execute()` evaluates the query outside the JavaScript thread, but the result's rows are created on it, and reading `item.value` decodes each row on it. In our testing with SDK 5.1.0 and 5.2.0, the event loop kept running while an aggregate over 40,000 documents was evaluated (the longest pause of a 2 ms timer was 2 to 9 ms), but `SELECT *` of the 40,000 documents paused it for 65 to 139 ms before any value was read, and reading their values for another 216 to 445 ms (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution) and [In JavaScript on Node.js, queries run off the event loop, but large results block it](../../knowledge/observations/javascript-sdk.md#in-javascript-on-nodejs-queries-run-off-the-event-loop-but-large-results-block-it)). Select only the rows and fields you need, and read `value` only for the rows you use.
+**Execution model**: on Node.js, `ditto.store.execute()` evaluates the query outside the JavaScript thread, but the result's rows are created on it, and reading `item.value` decodes each row on it. In our testing, the event loop kept running while an aggregate over 40,000 documents was evaluated (the longest pause of a 2 ms timer was 2 to 9 ms), but `SELECT *` of the 40,000 documents paused it for 65 to 139 ms before any value was read, and reading their values for another 216 to 445 ms (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution) and [In JavaScript on Node.js, queries run off the event loop, but large results block it](../../knowledge/observations/javascript-sdk.md#in-javascript-on-nodejs-queries-run-off-the-event-loop-but-large-results-block-it)). Select only the rows and fields you need, and read `value` only for the rows you use.
 
 **One query instead of a loop**: each `execute` call has a fixed cost, so read a list of documents with one `_id IN :ids` query (see [Query Scope and Execution](../indexing-and-performance.md#query-scope-and-execution)).
 
@@ -714,14 +739,14 @@ export async function loadOrdersByIds(ditto, ids) {
 
 ### Arguments and value types in JavaScript
 
-Pass values that map to JSON: strings, numbers, booleans, `null`, arrays, and plain objects; `Uint8Array` for bytes and `bigint` for integers beyond 2^53. Other JavaScript values change on the way into the store, mostly without an error. In our testing with SDK 5.1.0 and 5.2.0 (see [JavaScript values that are not plain JSON change when stored](../../knowledge/observations/javascript-sdk.md#javascript-values-that-are-not-plain-json-change-when-stored) and [In JavaScript, function, Symbol, and Set values are stored as empty objects](../../knowledge/observations/javascript-sdk.md#in-javascript-function-symbol-and-set-values-are-stored-as-empty-objects)):
+Pass values that map to JSON: strings, numbers, booleans, `null`, arrays, and plain objects; `Uint8Array` for bytes and `bigint` for integers beyond 2^53. Other JavaScript values change on the way into the store, mostly without an error. In our testing (see [JavaScript values that are not plain JSON change when stored](../../knowledge/observations/javascript-sdk.md#javascript-values-that-are-not-plain-json-change-when-stored) and [In JavaScript, function, Symbol, and Set values are stored as empty objects](../../knowledge/observations/javascript-sdk.md#in-javascript-function-symbol-and-set-values-are-stored-as-empty-objects)):
 
 | JavaScript value | Stored as (`type()`) | Read back as |
 |---|---|---|
 | `Date` | `object` | `{}`: the time is lost. Store an ISO-8601 string instead (see [IDs and Timestamps in JavaScript](#ids-and-timestamps-in-javascript)) |
 | `undefined` as a field value | `null` | `null`, so the field no longer matches `IS MISSING`; leave the field out instead |
 | `NaN`, `Infinity` | not written | The statement rejects with `query/arguments-invalid` |
-| `10.0` | `integer` | `10`: JavaScript has no whole-number floats (see [Integers and floats are equal in WHERE but separate in GROUP BY](../../knowledge/observations/dql-behavior.md#integers-and-floats-are-equal-in-where-but-separate-in-group-by)) |
+| `10.0` | `integer` | `10`: JavaScript has no whole-number floats (see [Integers and floats form one group, but SELECT DISTINCT returns both](../../knowledge/observations/dql-behavior.md#integers-and-floats-form-one-group-but-select-distinct-returns-both)) |
 | `bigint` | `integer` | `bigint` when its magnitude is 2^53 or more, otherwise a number |
 | An integer of 2^53 or more in the store, also from a DQL literal | `integer` | `bigint`, which `JSON.stringify` cannot serialize |
 | `Uint8Array`, `ArrayBuffer` | `binary` | `Uint8Array` |
@@ -970,6 +995,22 @@ export async function switchStore(ditto, currentSubscriptions, newStoreId) {
 
 `ditto.sync.subscriptions` returns the active subscriptions; their `queryString` and `queryArguments` describe what each one matches, and a subscription without arguments has no `queryArguments` (`null` or `undefined`; see [In JavaScript, a subscription without arguments has no queryArguments](../../knowledge/observations/javascript-sdk.md#in-javascript-a-subscription-without-arguments-has-no-queryarguments)). After `await ditto.close()`, every subscription reports `isCancelled === true`.
 
+**Priority**: pass `{ priority: 'High' }`, `'Normal'` (the default), `'Low'`, or `'Bulk'` as the third argument, with `undefined` or `{}` in the place of the arguments when the query has none. The value is case-sensitive: `'high'` throws. `subscription.priority` returns the priority that you requested. The rules are in [Subscription priority](../sync-and-subscriptions.md#subscription-priority).
+
+```javascript
+// ✅ GOOD: Orders come before the product images that nobody waits for.
+export function subscribeByUrgency(ditto, storeId) {
+  return [
+    ditto.sync.registerSubscription(
+      'SELECT * FROM orders WHERE storeId = :storeId',
+      { storeId },
+      { priority: 'High' },
+    ),
+    ditto.sync.registerSubscription('SELECT * FROM productImages', undefined, { priority: 'Bulk' }),
+  ];
+}
+```
+
 **Upload status**: one lightweight observer of `system:data_sync_info` per screen, which re-renders only when the derived state changes, and the writes whose `commitID` it tracks (see [Monitoring Sync Status](../sync-and-subscriptions.md#monitoring-sync-status)):
 
 ```jsx
@@ -1020,7 +1061,7 @@ export async function saveSettings(ditto, settings) {
 }
 ```
 
-**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN (SDK 5.1+)](../data-modeling.md#separate-collections-with-join-sdk-51)).
+**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN](../data-modeling.md#separate-collections-with-join)).
 
 ```javascript
 // Keeps the three collections needed by the order screens in sync.
@@ -1208,7 +1249,7 @@ export function OrdersList({ ditto }) {
 - Rely on garbage collection to stop an observer.
 - Create an observer per list item; observe the list once and pass values down.
 
-An exception that the handler throws synchronously is discarded, and the observer keeps being called. An `async` handler returns a promise that the SDK neither awaits nor handles: in our testing with SDK 5.1.0 and 5.2.0, every rejection became an unhandled promise rejection, and without a handler for those, Node.js ended the process at the first callback (see [In JavaScript, exceptions thrown synchronously in observer callbacks are discarded](../../knowledge/observations/javascript-sdk.md#in-javascript-exceptions-thrown-synchronously-in-observer-callbacks-are-discarded) and [In JavaScript, an async observer callback that rejects causes an unhandled rejection](../../knowledge/observations/javascript-sdk.md#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
+An exception that the handler throws synchronously is discarded, and the observer keeps being called. An `async` handler returns a promise that the SDK neither awaits nor handles: in our testing, every rejection became an unhandled promise rejection, and without a handler for those, Node.js ended the process at the first callback (see [In JavaScript, exceptions thrown synchronously in observer callbacks are discarded](../../knowledge/observations/javascript-sdk.md#in-javascript-exceptions-thrown-synchronously-in-observer-callbacks-are-discarded) and [In JavaScript, an async observer callback that rejects causes an unhandled rejection](../../knowledge/observations/javascript-sdk.md#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
 
 ```javascript
 // ❌ BAD: An async handler that can reject. Each failure is an unhandled
@@ -1237,11 +1278,11 @@ For work that must not overlap, use the backpressure API in [Backpressure in Jav
 | The first callback comes after `registerObserver` has returned, with the current result | Initialize state to an empty value; there is no separate "loading" event |
 | `observer.cancel()` stops callbacks; `isCancelled` reports it | Call it in the effect's cleanup or the service's `dispose()` |
 | A `StoreObserver` whose object was garbage-collected keeps running | Never drop the handle; cancel it, or find it in `ditto.store.observers` |
-| `using observer = ditto.store.registerObserver(...)` cancels the observer at the end of the block (SDK 5.1+) | Useful in scripts and tests; in React, cancel in the cleanup |
+| `using observer = ditto.store.registerObserver(...)` cancels the observer at the end of the block | Useful in scripts and tests; in React, cancel in the cleanup |
 | React's Strict Mode runs effects twice in development | The cleanup cancels the first observer before the second is registered; nothing leaks |
 | `await ditto.close()` cancels every observer (`isCancelled === true`) | Cancelling afterwards does nothing and raises no error |
 
-In our testing with SDK 5.2.0 on Node.js 24, a `using` declaration cancelled the observer at the end of its block, and it disappeared from `ditto.store.observers` (see [In JavaScript, using cancels observers and subscriptions at the end of the block](../../knowledge/observations/javascript-sdk.md#in-javascript-using-cancels-observers-and-subscriptions-at-the-end-of-the-block)).
+In our testing on Node.js 24, a `using` declaration cancelled the observer at the end of its block, and it disappeared from `ditto.store.observers` (see [In JavaScript, using cancels observers and subscriptions at the end of the block](../../knowledge/observations/javascript-sdk.md#in-javascript-using-cancels-observers-and-subscriptions-at-the-end-of-the-block)).
 
 A reusable hook keeps the registration and cleanup in one place. It takes the arguments as a JSON-compatible object and re-registers the observer only when their JSON changes, so callers can pass a new object on every render:
 
@@ -1287,7 +1328,7 @@ With state libraries (Redux, Zustand, MobX, or a context provider), let one stor
 Scripts and tests can rely on `using` instead of a cleanup:
 
 ```javascript
-// ✅ GOOD (scripts and tests, SDK 5.1+): `using` cancels the observer when the block ends.
+// ✅ GOOD (scripts and tests): `using` cancels the observer when the block ends.
 export async function countOpenOrdersOnce(ditto) {
   const counts = [];
   {
@@ -1305,7 +1346,7 @@ export async function countOpenOrdersOnce(ditto) {
 
 ### Backpressure in JavaScript
 
-`registerObserver` asks for the next result as soon as the handler **returns**. A synchronous handler therefore gets automatic backpressure, but an `async` handler returns at its first `await`, so calls overlap: in our testing with SDK 5.0.3 to 5.2.0, a handler that took 600 ms on one call ran at the same time as the next call, and that slow call finished last, so the final state showed 1 document while the store held 5 (see [In JavaScript, registerObserver does not await async callbacks](../../knowledge/observations/javascript-sdk.md#in-javascript-registerobserver-does-not-await-async-callbacks)). Keep the handler short and synchronous.
+`registerObserver` asks for the next result as soon as the handler **returns**. A synchronous handler therefore gets automatic backpressure, but an `async` handler returns at its first `await`, so calls overlap: in our testing, a handler that took 600 ms on one call ran at the same time as the next call, and that slow call finished last, so the final state showed 1 document while the store held 5 (see [In JavaScript, registerObserver does not await async callbacks](../../knowledge/observations/javascript-sdk.md#in-javascript-registerobserver-does-not-await-async-callbacks)). Keep the handler short and synchronous.
 
 ```javascript
 // ❌ BAD: Slow async work per update without backpressure; uploads overlap,
@@ -1321,7 +1362,7 @@ export function uploadOnEveryChange(ditto, uploadOrders) {
 }
 ```
 
-For slow or asynchronous work per update, use `registerObserverWithSignalNext(query, (result, signalNext) => { ... }, args)`: Ditto delivers one result and then waits until you call `signalNext()`; changes that happen meanwhile are merged into one later call with the latest result (see [Backpressure (SDK 5.1+)](../observers.md#backpressure-sdk-51)). **If you never call it, the observer stops delivering updates.** JavaScript has no `registerObserverV2`.
+For slow or asynchronous work per update, use `registerObserverWithSignalNext(query, (result, signalNext) => { ... }, args)`: Ditto delivers one result and then waits until you call `signalNext()`; changes that happen meanwhile are merged into one later call with the latest result (see [Backpressure](../observers.md#backpressure)). **If you never call it, the observer stops delivering updates.** JavaScript has no `registerObserverV2`.
 
 ```javascript
 // ✅ GOOD: registerObserverWithSignalNext: request the next update when done.
@@ -1696,7 +1737,7 @@ export async function checkout(ditto, orderId, chargeCard) {
 }
 ```
 
-`ditto.close()` waits for open transactions in the JavaScript SDK (see [Closing Ditto in JavaScript](#closing-ditto-in-javascript)), so you do not need to track them for shutdown; a transaction that never ends keeps `close()` from completing. **Node.js scripts**: a script that keeps neither sync nor a timer running, such as a seed or migration script, ended with a panic (`Panic: Error { status: PendingException ... }`) while it awaited a transaction, in our testing with SDK 5.0.3 to 5.2.0 (see [A Node.js script that keeps neither sync nor a timer running ends with a panic while awaiting a transaction](../../knowledge/observations/javascript-sdk.md#a-nodejs-script-that-keeps-neither-sync-nor-a-timer-running-ends-with-a-panic-while-awaiting-a-transaction)). Keep the event loop alive while it runs:
+`ditto.close()` waits for open transactions in the JavaScript SDK (see [Closing Ditto in JavaScript](#closing-ditto-in-javascript)), so you do not need to track them for shutdown; a transaction that never ends keeps `close()` from completing. **Node.js scripts**: a script that keeps neither sync nor a timer running, such as a seed or migration script, ended with a panic (`Panic: Error { status: PendingException ... }`) while it awaited a transaction, in our testing (see [A Node.js script that keeps neither sync nor a timer running ends with a panic while awaiting a transaction](../../knowledge/observations/javascript-sdk.md#a-nodejs-script-that-keeps-neither-sync-nor-a-timer-running-ends-with-a-panic-while-awaiting-a-transaction)). Keep the event loop alive while it runs:
 
 ```javascript
 // ✅ GOOD (Node.js scripts): keep the event loop alive while awaiting transactions.
@@ -1798,7 +1839,7 @@ export function attachmentFromBytes(ditto, bytes, name) {
 
 `ditto.store.fetchAttachment(token, onEvent)` returns an `AttachmentFetcher` at once and reports `{ type: 'Progress', downloadedBytes, totalBytes }` (numbers or `bigint`s), `{ type: 'Completed', attachment }` (read the bytes with `await attachment.data()`), and `{ type: 'Deleted' }`. The token is the field's value in a query result, an object with `id`, `len`, and `metadata`.
 
-Fetch with a token from a document that the store received by sync. In our testing with SDK 5.1.0 and 5.2.0, a token that reached the store in another way, for example passed from another store through the app, produced a `Deleted` event and rejected with `store/attachment-not-found` at once, even while the device that held the blob was connected; a value that was not a valid token rejected with `store/attachment-token-invalid` without an event, or threw. With a synced token whose holder was offline, the fetch waited without an event or an error until the holder came back (see [In JavaScript, fetchAttachment fails at once for a token that the store did not receive by sync](../../knowledge/observations/javascript-sdk.md#in-javascript-fetchattachment-fails-at-once-for-a-token-that-the-store-did-not-receive-by-sync)). Only a stall timer notices that wait, and it also ends a fetch that rejected without an event.
+Fetch with a token from a document that the store received by sync. In our testing, a token that reached the store in another way, for example passed from another store through the app, produced a `Deleted` event and rejected with `store/attachment-not-found` at once, even while the device that held the blob was connected; a value that was not a valid token rejected with `store/attachment-token-invalid` without an event, or threw. With a synced token whose holder was offline, the fetch waited without an event or an error until the holder came back (see [In JavaScript, fetchAttachment fails at once for a token that the store did not receive by sync](../../knowledge/observations/javascript-sdk.md#in-javascript-fetchattachment-fails-at-once-for-a-token-that-the-store-did-not-receive-by-sync)). Only a stall timer notices that wait, and it also ends a fetch that rejected without an event.
 
 | `AttachmentFetcher` member | Meaning |
 |---|---|
@@ -2004,7 +2045,7 @@ export async function createOrderWithLabel(ditto, { orderId, terminalCode, local
 }
 ```
 
-**Timestamps**: store UTC with a zone designator, and produce every timestamp that is sorted or compared with one fixed-precision helper (see [Timestamps](../data-modeling.md#timestamps)). In JavaScript, `Date.prototype.toISOString()` already returns UTC with a `Z` and exactly three fractional digits (`2026-10-08T10:30:00.123Z`), so the helper only wraps it. Two mistakes are common: passing a `Date` object as an argument, which is stored as an empty object `{}`, and formatting with `toString()`, `toLocaleString()`, or `toUTCString()`, which produce strings that DQL date functions cannot read. In our testing with SDK 5.1.0 and 5.2.0, `date_part` and `date_cast` returned MISSING, without an error, for the strings of `toString()`, `toLocaleString()`, `toUTCString()`, and `toDateString()`, also when they named a zone, and read the `toISOString()` form and epoch milliseconds (see [Date functions read only the ISO 8601 and epoch-millisecond forms of a JavaScript date](../../knowledge/observations/dql-behavior.md#date-functions-read-only-the-iso-8601-and-epoch-millisecond-forms-of-a-javascript-date)). Epoch milliseconds (`Date.now()`) are the compact alternative.
+**Timestamps**: store UTC with a zone designator, and produce every timestamp that is sorted or compared with one fixed-precision helper (see [Timestamps](../data-modeling.md#timestamps)). In JavaScript, `Date.prototype.toISOString()` already returns UTC with a `Z` and exactly three fractional digits (`2026-10-08T10:30:00.123Z`), so the helper only wraps it. Two mistakes are common: passing a `Date` object as an argument, which is stored as an empty object `{}`, and formatting with `toString()`, `toLocaleString()`, or `toUTCString()`, which produce strings that DQL date functions cannot read. In our testing, `date_part` and `date_cast` returned MISSING, without an error, for the strings of `toString()`, `toLocaleString()`, `toUTCString()`, and `toDateString()`, also when they named a zone, and read the `toISOString()` form and epoch milliseconds (see [Date functions read only the ISO 8601 and epoch-millisecond forms of a JavaScript date](../../knowledge/observations/dql-behavior.md#date-functions-read-only-the-iso-8601-and-epoch-millisecond-forms-of-a-javascript-date)). Epoch milliseconds (`Date.now()`) are the compact alternative.
 
 ```javascript
 // Returns the time as an ISO-8601 UTC string with exactly millisecond
@@ -2036,9 +2077,9 @@ export async function markReadyBadly(ditto, orderId) {
 
 ## Transports and Presence in JavaScript
 
-`ditto.transportConfig` is frozen. Change it with `ditto.updateTransportConfig((config) => { ... })`, which passes a copy of the current configuration; never assign a `new TransportConfig()`, which has every transport disabled, whereas a newly opened instance on Node.js on macOS has Bluetooth LE, LAN, and AWDL enabled (in our testing with SDK 5.1.0 and 5.2.0; see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). In JavaScript the names are `connect.tcpServers` and `connect.websocketURLs`, both arrays. The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
+`ditto.transportConfig` is frozen. Change it with `ditto.updateTransportConfig((config) => { ... })`, which passes a copy of the current configuration; never assign a `new TransportConfig()`, which has every transport disabled, whereas a newly opened instance on Node.js on macOS has Bluetooth LE, LAN, and AWDL enabled (in our testing; see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). In JavaScript the names are `connect.tcpServers` and `connect.websocketURLs`, both arrays. The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
 
-Enable the peer-to-peer transports with `setAvailablePeerToPeerEnabled(true)`, which enables only those that the platform supports. `setAllPeerToPeerEnabled(true)` also enables Wi-Fi Aware: in our testing with SDK 5.1.0 and 5.2.0 on Node.js on macOS, `updateTransportConfig()` then threw `Expected valid TransportConfig. Invalid config: The following P2P transports are enabled in the transport config but are not supported in the current environment: WiFi Aware` (see [In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid](../../knowledge/observations/javascript-sdk.md#in-javascript-on-macos-enabling-every-peer-to-peer-transport-makes-the-transport-configuration-invalid)).
+Enable the peer-to-peer transports with `setAvailablePeerToPeerEnabled(true)`, which enables only those that the platform supports. `setAllPeerToPeerEnabled(true)` also enables Wi-Fi Aware: in our testing on Node.js on macOS, `updateTransportConfig()` then threw `Expected valid TransportConfig. Invalid config: The following P2P transports are enabled in the transport config but are not supported in the current environment: WiFi Aware` (see [In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid](../../knowledge/observations/javascript-sdk.md#in-javascript-on-macos-enabling-every-peer-to-peer-transport-makes-the-transport-configuration-invalid)).
 
 ```javascript
 // ✅ GOOD: Adjust the current configuration.
@@ -2074,7 +2115,7 @@ import { DittoConfig } from '@dittolive/ditto';
 
 // ✅ GOOD: A hub that serves up to 12 TCP clients. The limit is part of the
 // hub's configuration, so it is applied on every open, before sync starts
-// (SDK 5.2+).
+//.
 export function hubConfig(connect) {
   return new DittoConfig({
     databaseID: 'YOUR_DATABASE_ID',
@@ -2095,7 +2136,7 @@ export function startHub(ditto) {
 }
 ```
 
-**Transport conditions (SDK 5.1+)**: `ditto.observeTransportConditions((condition, source) => { ... })` reports why a transport is not working, with `condition` values such as `'NoBLECentralPermission'` or `'TCPListenFailure'` and `source` values such as `'BLE'` or `'TCP'`; call `stop()` on the returned observer when you no longer need it. On Node.js, an active transport-conditions observer keeps the process running. The JavaScript SDK has no permissions helper: React Native apps request the platform permissions themselves, for example with React Native's `PermissionsAndroid` (see [Diagnosing transport problems (SDK 5.1+)](../setup-and-lifecycle.md#diagnosing-transport-problems-sdk-51)).
+**Transport conditions**: `ditto.observeTransportConditions((condition, source) => { ... })` reports why a transport is not working, with `condition` values such as `'NoBLECentralPermission'` or `'TCPListenFailure'` and `source` values such as `'BLE'` or `'TCP'`; call `stop()` on the returned observer when you no longer need it. On Node.js, an active transport-conditions observer keeps the process running. The JavaScript SDK has no permissions helper: React Native apps request the platform permissions themselves, for example with React Native's `PermissionsAndroid` (see [Diagnosing transport problems](../setup-and-lifecycle.md#diagnosing-transport-problems)).
 
 ```javascript
 // ✅ GOOD: Surface transport problems. Stop the returned observer when done.
@@ -2146,7 +2187,7 @@ export function PeerList({ ditto }) {
 }
 ```
 
-**Incoming connections**: `ditto.presence.connectionRequestHandler` receives each connection request and resolves to `'allow'` or `'deny'`; a handler that throws, rejects, or takes longer than 10 seconds is rejected after those 10 seconds (in our testing with SDK 5.1.0 and 5.2.0; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)). Set it to `null` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)).
+**Incoming connections**: `ditto.presence.connectionRequestHandler` receives each connection request and resolves to `'allow'` or `'deny'`; a handler that throws, rejects, or takes longer than 10 seconds is rejected, after 10 seconds at the latest (in our testing; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)). Set it to `null` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)).
 
 ```javascript
 // ✅ GOOD: Accept only peers whose signed metadata belongs to this store.
@@ -2177,7 +2218,7 @@ export function configureDittoLogging({ production }) {
 }
 ```
 
-`await Logger.setCustomLogCallback((level, message) => { ... })` forwards the log lines that Ditto emits. It throws in React Native. It applies to the whole process, and `ditto.close()` does not remove it: in our testing with SDK 5.2.0, the callback kept receiving log lines after `close()`, also from an instance opened afterwards (see [In JavaScript, the custom log callback stays installed after close()](../../knowledge/observations/javascript-sdk.md#in-javascript-the-custom-log-callback-stays-installed-after-close)). Install it once at startup, and remove it with `await Logger.setCustomLogCallback(undefined)`.
+`await Logger.setCustomLogCallback((level, message) => { ... })` forwards the log lines that Ditto emits. It throws in React Native. It applies to the whole process, and `ditto.close()` does not remove it: in our testing, the callback kept receiving log lines after `close()`, also from an instance opened afterwards (see [In JavaScript, the custom log callback stays installed after close()](../../knowledge/observations/javascript-sdk.md#in-javascript-the-custom-log-callback-stays-installed-after-close)). Install it once at startup, and remove it with `await Logger.setCustomLogCallback(undefined)`.
 
 ```javascript
 import { Ditto, Logger } from '@dittolive/ditto';
@@ -2228,11 +2269,12 @@ export async function exportDittoLogs(directory) {
 }
 ```
 
-A support bundle (SDK 5.2+) is created with DQL and fetched like any other attachment; saving it with `copyToPath()` needs Node.js or React Native (see [Support bundles (SDK 5.2+)](../logging-and-observability.md#support-bundles-sdk-52)):
+A support bundle is created with DQL and fetched like any other attachment; saving it with `copyToPath()` needs Node.js or React Native (see [Support bundles](../logging-and-observability.md#support-bundles)) and a path where no file exists (see [In JavaScript, copyToPath() rejects when the file exists](../../knowledge/observations/javascript-sdk.md#in-javascript-copytopath-rejects-when-the-file-exists)):
 
 ```javascript
 // ✅ GOOD: Create a support bundle and save it, for example to share it with
-// Ditto support. An existing file at filePath is replaced.
+// Ditto support. It rejects with EEXIST when a file exists at filePath, so use
+// a new name for each bundle.
 export async function saveSupportBundle(ditto, filePath) {
   const result = await ditto.store.execute('EXECUTE FUNCTION system_request_support_bundle()');
   const token = result.items[0].value.file;
@@ -2410,7 +2452,7 @@ test('observer sees a new order and is cancelled cleanly', async () => {
 });
 ```
 
-For component tests of screens that own observers, keep the observer behind your own interface and pass a fake. `Differ` only accepts items produced by Ditto, so code that uses it needs a real store: in our testing with SDK 5.1.0 and 5.2.0, plain objects made `diff()` throw `TypeError: item.deref is not a function` (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)).
+For component tests of screens that own observers, keep the observer behind your own interface and pass a fake. `Differ` only accepts items produced by Ditto, so code that uses it needs a real store: in our testing, plain objects made `diff()` throw `TypeError: item.deref is not a function` (see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)).
 
 `registerSubscription` throws a `DittoError` for a query that subscriptions do not accept:
 
@@ -2512,7 +2554,7 @@ export async function openTestDitto(t, { systemParameters = {}, configure } = {}
       databaseID: '00000000-0000-4000-8000-000000000001',
       connect: { mode: 'smallPeersOnly' },
       persistenceDirectory: directory,
-      // The same parameters as the app's DittoConfig (SDK 5.2+).
+      // The same parameters as the app's DittoConfig.
       systemParameters,
     }),
   );
@@ -2587,8 +2629,8 @@ async function openSyncedPeers(t, count, { port = 4041, databaseID = '00000000-0
       config.listen.tcp.port = i === 0 ? port : 0;
       if (i > 0) config.connect.tcpServers = [`127.0.0.1:${port}`];
     });
-    // App setup after open, such as indexes. On SDK 5.2+, pass system
-    // parameters in the DittoConfig above instead.
+    // App setup after open, such as indexes. Pass system parameters in the
+    // DittoConfig above.
     await configure?.(ditto);
     ditto.sync.start();
     peers.push(ditto);
@@ -2669,38 +2711,36 @@ test('concurrent edits of different line items both survive', { skip: licenseTok
 The behavior below differs from the other SDKs or is easy to miss. Each item links to its observation; the observations that are specific to the JavaScript SDK are collected on [JavaScript SDK Behavior](../../knowledge/observations/javascript-sdk.md).
 
 **Opening and closing**:
-- **Note (SDK 5.1.0 and 5.2.0):** `Ditto.open()` on a directory that the same process already has open rejects after about 1 second with `DittoError` `store/persistence-directory-locked` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory.`). Share the existing instance instead (see [In JavaScript, opening an open directory again fails](../../knowledge/observations/javascript-sdk.md#in-javascript-opening-an-open-directory-again-fails)).
+- **Note (SDK 5.3.1):** `Ditto.open()` on a directory that the same process already has open rejects after about 1 second with `DittoError` `store/persistence-directory-locked` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory.`). Share the existing instance instead (see [In JavaScript, opening an open directory again fails](../../knowledge/observations/javascript-sdk.md#in-javascript-opening-an-open-directory-again-fails)).
 - `close()` waits for running `execute()` calls, transactions, and expiration handlers before it completes, so one that never ends keeps it from completing (see [In JavaScript, close() waits for open transactions](../../knowledge/observations/javascript-sdk.md#in-javascript-close-waits-for-open-transactions) and [In JavaScript, close() waits for a running expiration handler](../../knowledge/observations/javascript-sdk.md#in-javascript-close-waits-for-a-running-expiration-handler)).
-- **Note (SDK 5.1.0 and 5.2.0):** calls after `close()` fail with a plain `Error` that has no `code`, either at once or as a rejected promise (see [In JavaScript, calls after close() throw or reject with a plain Error](../../knowledge/observations/javascript-sdk.md#in-javascript-calls-after-close-throw-or-reject-with-a-plain-error)).
-- The named `new DittoConfig({ ... })` form, and with it `systemParameters`, needs SDK 5.2; on 5.1.0 it throws a `TypeError` (see [In JavaScript, the named DittoConfig form throws on SDK 5.1.0](../../knowledge/observations/javascript-sdk.md#in-javascript-the-named-dittoconfig-form-throws-on-sdk-510)).
+- **Note (SDK 5.3.1):** calls after `close()` fail with a plain `Error` that has no `code`, either at once or as a rejected promise (see [In JavaScript, calls after close() throw or reject with a plain Error](../../knowledge/observations/javascript-sdk.md#in-javascript-calls-after-close-throw-or-reject-with-a-plain-error)).
 
 **Authentication**:
 - The SDK catches what the expiration handler throws and logs it at the Error level; nothing reaches the app (see [In JavaScript, an error thrown by the expiration handler is only logged](../../knowledge/observations/javascript-sdk.md#in-javascript-an-error-thrown-by-the-expiration-handler-is-only-logged)).
 - `auth.logout(cleanup)` calls the cleanup without awaiting it (see [In JavaScript, logout() does not wait for its cleanup function](../../knowledge/observations/javascript-sdk.md#in-javascript-logout-does-not-wait-for-its-cleanup-function)).
 
 **Observers and results**:
-- **Note (SDK 5.0.3 to 5.2.0):** `registerObserver` does not await an `async` handler; calls overlap, and an older result can finish last (see [In JavaScript, registerObserver does not await async callbacks](../../knowledge/observations/javascript-sdk.md#in-javascript-registerobserver-does-not-await-async-callbacks)).
-- **Note (SDK 5.1.0 and 5.2.0):** a synchronous throw in a handler is discarded; an `async` handler that rejects causes an unhandled rejection, which ends a Node.js process by default (see [In JavaScript, exceptions thrown synchronously in observer callbacks are discarded](../../knowledge/observations/javascript-sdk.md#in-javascript-exceptions-thrown-synchronously-in-observer-callbacks-are-discarded) and [In JavaScript, an async observer callback that rejects causes an unhandled rejection](../../knowledge/observations/javascript-sdk.md#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
+- **Note (SDK 5.3.1):** `registerObserver` does not await an `async` handler; calls overlap, and an older result can finish last (see [In JavaScript, registerObserver does not await async callbacks](../../knowledge/observations/javascript-sdk.md#in-javascript-registerobserver-does-not-await-async-callbacks)).
+- **Note (SDK 5.3.1):** a synchronous throw in a handler is discarded; an `async` handler that rejects causes an unhandled rejection, which ends a Node.js process by default (see [In JavaScript, exceptions thrown synchronously in observer callbacks are discarded](../../knowledge/observations/javascript-sdk.md#in-javascript-exceptions-thrown-synchronously-in-observer-callbacks-are-discarded) and [In JavaScript, an async observer callback that rejects causes an unhandled rejection](../../knowledge/observations/javascript-sdk.md#in-javascript-an-async-observer-callback-that-rejects-causes-an-unhandled-rejection)).
 - `item.value` returns the same object every time, and changes to it never reach the store (see [In JavaScript, query results return the same objects](../../knowledge/observations/javascript-sdk.md#in-javascript-query-results-return-the-same-objects)).
-- Garbage collection stops neither store observers nor subscriptions; `ditto.store.observers` and `ditto.sync.subscriptions` list other objects than the registrations returned, but they can cancel (see [In JavaScript, garbage-collected subscriptions and observers keep running](../../knowledge/observations/javascript-sdk.md#in-javascript-garbage-collected-subscriptions-and-observers-keep-running) and [In JavaScript, store.observers exists since 5.0 and lists other objects](../../knowledge/observations/javascript-sdk.md#in-javascript-storeobservers-exists-since-50-and-lists-other-objects)).
+- Garbage collection stops neither store observers nor subscriptions; `ditto.store.observers` and `ditto.sync.subscriptions` list other objects than the registrations returned, but they can cancel (see [In JavaScript, garbage-collected subscriptions and observers keep running](../../knowledge/observations/javascript-sdk.md#in-javascript-garbage-collected-subscriptions-and-observers-keep-running) and [In JavaScript, store.observers lists other objects than the registration returned](../../knowledge/observations/javascript-sdk.md#in-javascript-storeobservers-lists-other-objects-than-the-registration-returned)).
 - `result.mutatedDocumentIDsV2()` replaces `mutatedDocumentIDs()`, which does not exist in JavaScript, and `commitID` is a `bigint`.
-- **Note (SDK 5.0.3 to 5.2.0):** `isStopped` of the observers that `presence.observe()`, `auth.observeStatus()`, and `observeTransportConditions()` return is `true` while the observer is active and `false` after `stop()`. `stop()` itself stops a presence observer's callbacks in our testing; keep your own flag for its state (see [In JavaScript, Observer.isStopped is true while the observer is active](../../knowledge/observations/javascript-sdk.md#in-javascript-observerisstopped-is-true-while-the-observer-is-active)).
 
 **DQL and values**:
 - `execute()` rejects, and registrations throw at once, with a `DittoError` for an invalid statement or argument (see [In JavaScript, invalid statements and arguments fail with a DittoError when the call is made](../../knowledge/observations/javascript-sdk.md#in-javascript-invalid-statements-and-arguments-fail-with-a-dittoerror-when-the-call-is-made)).
 - `Date`, `Set`, function, and `Symbol` values become `{}`; `undefined` becomes `null`; `NaN` and `Infinity` are rejected; integers of 2^53 or more come back as `bigint`; unpaired surrogates are changed (see [Arguments and value types in JavaScript](#arguments-and-value-types-in-javascript)).
 
 **Sync status**:
-- **Note (SDK 5.1.0 and 5.2.0):** a read of `system:data_sync_info`, or an observer of it, can stop responding on a connected device, and then `close()` does not complete (see [In JavaScript, a read of system:data_sync_info can stop responding](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-of-systemdata_sync_info-can-stop-responding)).
+- **Note (SDK 5.3.1):** a read of `system:data_sync_info`, or an observer of it, can stop responding on a connected device, and then `close()` does not complete (see [In JavaScript, a read of system:data_sync_info can stop responding](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-of-systemdata_sync_info-can-stop-responding)).
 
 **Transports**:
 - `setAllPeerToPeerEnabled(true)` makes the configuration invalid on Node.js on macOS, because it enables Wi-Fi Aware; use `setAvailablePeerToPeerEnabled(true)` (see [In JavaScript on macOS, enabling every peer-to-peer transport makes the transport configuration invalid](../../knowledge/observations/javascript-sdk.md#in-javascript-on-macos-enabling-every-peer-to-peer-transport-makes-the-transport-configuration-invalid)).
 
 **Transactions**:
-- **Note (SDK 5.0.3 to 5.2.0):** a write through `ditto.store.execute` inside a read-write transaction never completes and raises no exception (see [In JavaScript, store.execute writes inside a transaction deadlock](../../knowledge/observations/javascript-sdk.md#in-javascript-storeexecute-writes-inside-a-transaction-deadlock)).
-- **Note (SDK 5.1.0 and 5.2.0):** a read-write transaction started inside another one waits until the outer one ends (see [In JavaScript, a read-write transaction started inside another one waits until the outer one ends](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-write-transaction-started-inside-another-one-waits-until-the-outer-one-ends)).
+- **Note (SDK 5.3.1):** a write through `ditto.store.execute` inside a read-write transaction never completes and raises no exception (see [In JavaScript, store.execute writes inside a transaction deadlock](../../knowledge/observations/javascript-sdk.md#in-javascript-storeexecute-writes-inside-a-transaction-deadlock)).
+- **Note (SDK 5.3.1):** a read-write transaction started inside another one waits until the outer one ends (see [In JavaScript, a read-write transaction started inside another one waits until the outer one ends](../../knowledge/observations/javascript-sdk.md#in-javascript-a-read-write-transaction-started-inside-another-one-waits-until-the-outer-one-ends)).
 - A `tx.execute` that is not awaited is not applied, and its failure can end a Node.js process as an unhandled rejection (see [A tx.execute that is not awaited is not applied](../../knowledge/observations/javascript-sdk.md#a-txexecute-that-is-not-awaited-is-not-applied)).
-- **Note (SDK 5.0.3 to 5.2.0):** a Node.js script that keeps neither sync nor a timer running ends with a panic while it awaits a transaction (see [A Node.js script that keeps neither sync nor a timer running ends with a panic while awaiting a transaction](../../knowledge/observations/javascript-sdk.md#a-nodejs-script-that-keeps-neither-sync-nor-a-timer-running-ends-with-a-panic-while-awaiting-a-transaction)).
+- **Note (SDK 5.3.1):** a Node.js script that keeps neither sync nor a timer running ends with a panic while it awaits a transaction (see [A Node.js script that keeps neither sync nor a timer running ends with a panic while awaiting a transaction](../../knowledge/observations/javascript-sdk.md#a-nodejs-script-that-keeps-neither-sync-nor-a-timer-running-ends-with-a-panic-while-awaiting-a-transaction)).
 
 **Logging**:
 - The custom log callback applies to the whole process and stays installed after `close()` (see [In JavaScript, the custom log callback stays installed after close()](../../knowledge/observations/javascript-sdk.md#in-javascript-the-custom-log-callback-stays-installed-after-close)).

@@ -1,4 +1,4 @@
-// Store observer anti-patterns for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Store observer anti-patterns for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Every example compiles, but leaks observers, reads closed results, stops
 // updating without an error, or does far more work than needed. The corrected

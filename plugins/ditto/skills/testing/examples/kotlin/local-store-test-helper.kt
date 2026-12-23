@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android)
+// Ditto SDK: 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android)
 //
 // A local-store test helper and the skeleton of a test class. Tests that open
 // Ditto need the SDK's native library, so they run as instrumented tests
@@ -31,7 +31,7 @@ abstract class DittoStoreTest {
     protected lateinit var ditto: Ditto
     private lateinit var directory: File
 
-    /** The same parameters as the app's DittoConfig (SDK 5.2+). */
+    /** The same parameters as the app's DittoConfig. */
     protected open val systemParameters: Map<String, Any> = emptyMap()
 
     /** Creates the app's indexes, as at app startup. */

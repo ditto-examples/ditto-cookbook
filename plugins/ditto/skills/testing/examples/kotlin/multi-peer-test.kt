@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android)
+// Ditto SDK: 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android)
 //
 // Several small peers in one instrumented test process, connected over TCP on
 // 127.0.0.1 only (inside the emulator or device): writes while the peers are

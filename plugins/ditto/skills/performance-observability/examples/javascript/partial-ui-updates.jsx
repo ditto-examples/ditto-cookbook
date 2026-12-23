@@ -1,4 +1,4 @@
-// Partial UI updates and diffing for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Partial UI updates and diffing for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // An observer delivers a new result for any change that affects its query.
 // Keep each observer narrow and attach it to the smallest component that needs

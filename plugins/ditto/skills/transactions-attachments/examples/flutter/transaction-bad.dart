@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Transaction anti-patterns
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Transaction anti-patterns
 //
 // Guide: § Transaction Rules
 //
@@ -11,7 +11,7 @@
 // 4. ❌ Storing the Transaction and using it later (throws DittoException)
 // 5. ❌ Swallowing an error and committing a half-done change
 // 6. ❌ Reading commitID inside the transaction
-// 7. ❌ Closing Ditto while a transaction is still running
+// 7. ❌ Closing Ditto without awaiting a pending transaction
 // 8. ❌ Wrapping a single statement in a transaction (adds nothing)
 //
 // See transaction-good.dart for the correct patterns.
@@ -177,12 +177,12 @@ Future<void> commitIdInsideTransaction(Ditto ditto, String orderId) async {
 }
 
 // ============================================================================
-// ANTI-PATTERN 7: Closing Ditto while a transaction is still running
+// ANTI-PATTERN 7: Closing Ditto without awaiting a pending transaction
 // ============================================================================
 
-/// ❌ BAD: ditto.close() does not wait for in-flight transactions. The
-/// unawaited transaction can fail with DittoClosedException when the instance
-/// closes.
+/// ❌ BAD: Nobody awaits this transaction, so an error in it goes unhandled.
+/// ditto.close() waits for a transaction that is already open, but calls made
+/// after close() has started fail with DittoClosedException.
 Future<void> closeWithoutWaiting(Ditto ditto, String orderId) async {
   unawaited(
     ditto.store.transaction((tx) async {

@@ -372,27 +372,6 @@ class KotlinRulesTest(ScannerTestCase):
             }
             """, ".kt")
 
-    def test_execute_on_main(self):
-        self.assertReports("execute-on-main", """\
-            viewModelScope.launch {
-                val count = ditto.store.execute("SELECT COUNT(*) AS n FROM orders") { it.items.first().value["n"].long }
-                _count.value = count
-            }
-            """, ".kt")
-        self.assertSilent("execute-on-main", """\
-            viewModelScope.launch {
-                val count = withContext(Dispatchers.IO) {
-                    ditto.store.execute("SELECT COUNT(*) AS n FROM orders") { it.items.first().value["n"].long }
-                }
-                _count.value = count
-            }
-            """, ".kt")
-        self.assertSilent("execute-on-main", """\
-            viewModelScope.launch(Dispatchers.IO) {
-                ditto.store.execute("UPDATE orders SET status = 'open' WHERE _id = :id", mapOf("id" to id))
-            }
-            """, ".kt")
-
     def test_kotlin_rules_stay_in_kotlin(self):
         self.assertSilent("variable-precision-timestamp",
                           "let createdAt = Instant.now().toString()\n", ".swift")
@@ -539,21 +518,6 @@ class DartRulesTest(ScannerTestCase):
             }
             """, ".dart")
 
-    def test_close_inside_transaction(self):
-        self.assertReports("close-inside-transaction", """\
-            await ditto.store.transaction((tx) async {
-              await tx.execute('UPDATE orders SET status = :s WHERE _id = :id', arguments: {'s': 'done', 'id': id});
-              await ditto.close();
-            });
-            """, ".dart")
-        self.assertSilent("close-inside-transaction", """\
-            await ditto.store.transaction(hint: 'markDone', (tx) async {
-              await tx.execute('UPDATE orders SET status = :s WHERE _id = :id', arguments: {'s': 'done', 'id': id});
-              await sink.close();
-            });
-            await ditto.close();
-            """, ".dart")
-
     def test_work_started_in_transaction(self):
         self.assertReports("work-started-in-transaction", """\
             await ditto.store.transaction(hint: 'saveOrder', (tx) async {
@@ -638,62 +602,6 @@ class SwiftSignalNextTest(ScannerTestCase):
                 }
             }
             """, ".swift")
-
-
-class ConcurrentWritesTest(ScannerTestCase):
-    def test_kotlin_repeat(self):
-        self.assertReports("concurrent-writes-in-loop", """\
-            repeat(64) { index ->
-                scope.launch(Dispatchers.IO) {
-                    ditto.store.execute("INSERT INTO orders DOCUMENTS (:order)", mapOf("order" to order(index)))
-                }
-            }
-            """, ".kt")
-
-    def test_kotlin_launch_per_write(self):
-        self.assertReports("concurrent-writes-in-loop", """\
-            for (order in orders) {
-                scope.launch(Dispatchers.IO) {
-                    ditto.store.execute("INSERT INTO orders DOCUMENTS (:order)", mapOf("order" to order))
-                }
-            }
-            """, ".kt")
-        self.assertReports("concurrent-writes-in-loop", """\
-            orders.forEach { order ->
-                launch { ditto.store.execute("INSERT INTO orders DOCUMENTS (:order)", mapOf("order" to order)) }
-            }
-            """, ".kt")
-
-    def test_swift_task_per_write(self):
-        self.assertReports("concurrent-writes-in-loop", """\
-            for order in orders {
-                Task {
-                    try await ditto.store.execute(query: "INSERT INTO orders DOCUMENTS (:order)", arguments: ["order": order])
-                }
-            }
-            """, ".swift")
-        self.assertReports("concurrent-writes-in-loop", """\
-            try await withThrowingTaskGroup(of: Void.self) { group in
-                for order in orders {
-                    group.addTask {
-                        try await ditto.store.execute(query: insert, arguments: ["order": order])
-                    }
-                }
-            }
-            """, ".swift")
-
-    def test_sequential_writes_in_loop(self):
-        self.assertSilent("concurrent-writes-in-loop", """\
-            for order in orders {
-                try await ditto.store.execute(query: insert, arguments: ["order": order])
-            }
-            """, ".swift")
-        self.assertSilent("concurrent-writes-in-loop", """\
-            for (order in orders) {
-                ditto.store.execute("INSERT INTO orders DOCUMENTS (:order)", mapOf("order" to order))
-            }
-            scope.launch { refresh() }
-            """, ".kt")
 
 
 class JavaScriptRulesTest(ScannerTestCase):
@@ -814,8 +722,6 @@ class JavaScriptRulesTest(ScannerTestCase):
         self.assertSilent("mutated-document-ids-without-v2", "final ids = result.mutatedDocumentIDs();\n", ".dart")
         self.assertReports("logout-cleanup-not-awaited", "await ditto.auth.logout(async (ditto) => {\n", ".js")
         self.assertSilent("logout-cleanup-not-awaited", "await ditto.auth.logout();\n", ".js")
-        self.assertReports("observer-is-stopped-inverted", "if (!presenceObserver.isStopped) presenceObserver.stop();\n", ".js")
-        self.assertSilent("observer-is-stopped-inverted", "if (!observer.isCancelled) observer.cancel();\n", ".js")
 
     def test_missing_signal_next(self):
         self.assertReports("missing-signal-next", """\
@@ -1214,13 +1120,13 @@ class LogicalStatementTest(ScannerTestCase):
     def test_dart_adjacent_literals(self):
         findings = scan_findings("""\
             await ditto.store.execute(
-              'CREATE INDEX IF NOT EXISTS idx_orders_storeId_createdAt '
-              'ON orders (storeId, createdAt DESC)',
+              'SELECT * FROM orders '
+              'WHERE isDeleted != true',
             );
             """, ".dart")
-        hits = [f for f in findings if f.rule == "composite-index-mixed-direction"]
+        hits = [f for f in findings if f.rule == "flag-not-equal-true"]
         self.assertEqual([f.line for f in hits], [2])
-        self.assertIn("createdAt DESC", hits[0].code)
+        self.assertIn("isDeleted != true", hits[0].code)
 
     def test_dart_interpolation_on_a_later_line(self):
         findings = scan_findings("""\
@@ -1233,14 +1139,14 @@ class LogicalStatementTest(ScannerTestCase):
                 'WHERE storeId = :storeId';
             """, ".dart")
 
-    def test_where_on_a_later_line(self):
-        self.assertSilent("delete-evict-use-ids", """\
-            await ditto.store.execute('DELETE FROM orders USE IDS :ids '
-                'WHERE status = :status', arguments: args);
+    def test_clause_on_a_later_line(self):
+        self.assertSilent("upsert-do-update", """\
+            await ditto.store.execute('INSERT INTO orders DOCUMENTS (:order) '
+                'ON ID CONFLICT DO UPDATE_LOCAL_DIFF', arguments: args);
             """, ".dart")
-        self.assertReports("delete-evict-use-ids", """\
-            await ditto.store.execute('DELETE FROM orders '
-                'USE IDS :ids', arguments: args);
+        self.assertReports("upsert-do-update", """\
+            await ditto.store.execute('INSERT INTO orders DOCUMENTS (:order) ON ID CONFLICT '
+                'DO UPDATE', arguments: args);
             """, ".dart")
 
     def test_concatenation_across_lines(self):
@@ -1267,21 +1173,21 @@ class LogicalStatementTest(ScannerTestCase):
     def test_multi_line_strings(self):
         findings = scan_findings('''\
             val query = """
-                DELETE FROM orders
-                USE IDS :ids
+                INSERT INTO orders DOCUMENTS (:order) ON ID CONFLICT
+                DO UPDATE
             """
             ''', ".kt")
-        self.assertEqual([(f.rule, f.line) for f in findings], [("delete-evict-use-ids", 1)])
-        self.assertReports("composite-index-mixed-direction", '''\
+        self.assertEqual([(f.rule, f.line) for f in findings], [("upsert-do-update", 1)])
+        self.assertReports("flag-not-equal-true", '''\
             let query = """
-                CREATE INDEX idx_orders ON orders (
-                    storeId, createdAt DESC)
+                SELECT * FROM orders WHERE
+                    isDeleted != true
                 """
             ''', ".swift")
-        self.assertReports("delete-evict-use-ids", """\
+        self.assertReports("upsert-do-update", """\
             await ditto.store.execute(`
-              EVICT FROM orders
-              USE IDS :ids
+              INSERT INTO orders DOCUMENTS (:order)
+              ON ID CONFLICT DO UPDATE
             `);
             """, ".js")
         self.assertReports("dql-string-interpolation", """\
@@ -1299,9 +1205,9 @@ class LogicalStatementTest(ScannerTestCase):
                                  + "const footer = `\n  bye\n`;\n", ".ts")
         self.assertEqual([(f.rule, f.line) for f in findings], [("dql-string-interpolation", 4)])
         findings = scan_findings('val banner = """\n    Kitchen\n"""\n'
-                                 'val q = "DELETE FROM orders USE IDS :ids"\n'
+                                 'val q = "INSERT INTO orders DOCUMENTS (:order) ON ID CONFLICT DO UPDATE"\n'
                                  'val footer = """\n    WHERE done\n"""\n', ".kt")
-        self.assertEqual([(f.rule, f.line) for f in findings], [("delete-evict-use-ids", 4)])
+        self.assertEqual([(f.rule, f.line) for f in findings], [("upsert-do-update", 4)])
 
     def test_a_string_that_holds_code_is_not_one_statement(self):
         findings = scan_findings("""\

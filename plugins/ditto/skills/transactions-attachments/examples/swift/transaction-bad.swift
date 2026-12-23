@@ -1,9 +1,9 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0): Transaction anti-patterns
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1): Transaction anti-patterns
 //
 // Guide: § Transaction Rules, § Transactions in Swift, § Concurrency and Duration
 //
 // Every function below compiles. The problems appear at runtime
-// (Note (SDK 5.1.0 and 5.2.0) for the observed ones).
+// (Note for the observed ones).
 //
 // ANTI-PATTERNS DEMONSTRATED:
 // 1. ❌ ditto.store.execute (or tx.store.execute) inside a transaction
@@ -11,7 +11,7 @@
 // 3. ❌ Network calls or timers inside a transaction
 // 4. ❌ Keeping the DittoTransaction and using it later
 // 5. ❌ Swallowing an error and committing a half-done change
-// 6. ❌ Many concurrent writes while a transaction is open
+// 6. ❌ One unstructured task and one commit per document
 // 7. ❌ Releasing the last reference to Ditto on the main thread during a transaction
 // 8. ❌ Wrapping a single statement in a transaction (adds nothing)
 //
@@ -97,9 +97,9 @@ func swallowedError(_ ditto: Ditto, orderID: String, invoiceID: String) async th
 }
 // ✅ Fix: rethrow, or return .rollback.
 
-/// ❌ BAD: One task per write while a transaction may be open. Each waiting
-/// write holds a thread of the cooperative pool; once every thread waits, the
-/// transaction cannot resume, and every task of the process stops.
+/// ❌ BAD: One detached task and one commit per scan. It is much slower than one
+/// statement for all of them, the order of the writes is not defined, and an
+/// error in a detached task is lost.
 func recordScansConcurrently(_ ditto: Ditto, scans: [[String: Any?]]) {
     for scan in scans {
         Task.detached {

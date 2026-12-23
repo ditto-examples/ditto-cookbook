@@ -53,10 +53,10 @@ This project is managed by a corporate entity. All language must be professional
 
 ## Best Practices and Technology Updates
 
-- Check the latest official documentation for Ditto, the SDK's platform (Flutter, JavaScript, Kotlin, or Swift), and Claude Code before writing guidance or code; the guide and the Skills target Ditto SDK 5.2.0.
+- Check the latest official documentation for Ditto, the SDK's platform (Flutter, JavaScript, Kotlin, or Swift), and Claude Code before writing guidance or code; the guide and the Skills target Ditto SDK 5.3.1.
 - Consult the guide (`best-practices/` and `knowledge/`) for Ditto code. For the platform itself, follow its official documentation, such as Flutter and Dart, Node.js and the Web platform, Kotlin and Android, or Swift and Apple's frameworks.
 - Keep the topic pages free of SDK code: state the rule for every SDK, show DQL with its arguments, and put each SDK's code on its page in `best-practices/platforms/`, in the section of the same name on all four pages. Behavior of one SDK's API goes on that SDK's observation page (`knowledge/observations/<sdk>-sdk.md`).
-- Mark behavior with the SDK releases on which it was observed, for example **Note (SDK 5.1.0 and 5.2.0)**, and collect issues that a later release fixed in "Known Issues in SDK 5.1.0" (`knowledge/upgrading.md`).
+- Mark behavior with the SDK releases on which it was observed, for example **Note (SDK 5.3.1)**. Describe only the current release in the guide: move an issue that a new release fixed to "Issues Fixed Since Earlier Releases", and the release that introduced a feature to "Features by Release" (both in `knowledge/upgrading.md`).
 
 ## Security Guidelines
 

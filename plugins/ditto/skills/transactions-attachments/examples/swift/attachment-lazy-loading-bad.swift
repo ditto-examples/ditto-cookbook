@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0, SwiftUI): Attachment loading anti-patterns
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1, SwiftUI): Attachment loading anti-patterns
 //
 // Guide: § Fetching Attachments, § Attachments in Swift
 //

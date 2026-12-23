@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (ditto_live 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (ditto_live 5.3.1)
 // Platform: Flutter
 // Last Updated: 2026-10-30
 //
@@ -50,7 +50,7 @@ Future<Ditto> configureLoggingTooEarly() async {
 // ANTI-PATTERN 2: Level set only after Ditto.open()
 // ============================================================================
 
-/// ❌ BAD: This does not throw (Ditto.open initializes the SDK in SDK 5.1+), but startup
+/// ❌ BAD: This does not throw (Ditto.open initializes the SDK), but startup
 /// is logged with the default level (info) instead of your settings.
 /// Fix: await Ditto.init(), configure DittoLogger, then Ditto.open().
 Future<Ditto> configureLoggingTooLate() async {
@@ -123,8 +123,8 @@ Future<int> exportToFixedPath(Directory directory) {
 // ============================================================================
 
 /// ❌ BAD: Observers on system:system_info fire often even when nothing
-/// changed (every 500 ms in SDK 5.1.0; about twice per second, mostly with
-/// identical results, in testing with 5.2.0). Query system collections with
+/// changed (about twice per second, mostly with
+/// identical results, in testing). Query system collections with
 /// execute when you need them.
 StoreObserver observeSystemInfo(Ditto ditto) {
   final observer = ditto.store.registerObserver(

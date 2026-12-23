@@ -115,8 +115,8 @@
     {
       "index": 16,
       "language": "sql",
-      "originalCode": "-- ✅ GOOD: Delete by ID with WHERE (planned as an ID scan)\n-- Arguments: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders WHERE _id IN :ids\n\n-- ❌ BAD while any device runs SDK 5.1.0: there it completes without an\n-- error but deletes nothing. SDK 5.2.0 deletes the document.\nDELETE FROM orders USE IDS 'order-1'",
-      "translatedCode": "-- ✅ 良い例: WHEREでIDを指定して削除する（IDスキャンとして計画される）\n-- 引数: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders WHERE _id IN :ids\n\n-- ❌ 悪い例（SDK 5.1.0のデバイスが残っている間）: 5.1.0ではエラーにならずに\n-- 完了するが、何も削除されない。SDK 5.2.0ではドキュメントが削除される。\nDELETE FROM orders USE IDS 'order-1'",
+      "originalCode": "-- ✅ GOOD: Delete by ID with WHERE (planned as an ID scan)\n-- Arguments: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders WHERE _id IN :ids\n\n-- ✅ GOOD: The same for long lists (more than about 1,000 IDs)\n-- Arguments: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders USE IDS LIST :ids",
+      "translatedCode": "-- ✅ 良い例: WHEREでIDを指定して削除する（IDスキャンとして計画される）\n-- 引数: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders WHERE _id IN :ids\n\n-- ✅ 良い例: 長い一覧（約1,000件を超えるID）の場合\n-- 引数: {\"ids\": [\"order-1\", \"order-2\"]}\nDELETE FROM orders USE IDS LIST :ids",
       "hasComments": true
     },
     {

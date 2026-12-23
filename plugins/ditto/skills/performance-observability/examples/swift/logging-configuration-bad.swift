@@ -1,4 +1,4 @@
-// Logging and diagnostics anti-patterns for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0).
+// Logging and diagnostics anti-patterns for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1).
 //
 // Each function compiles, but logs startup with the wrong settings, slows the
 // app down, or loses diagnostics. The corrected versions are in

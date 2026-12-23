@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (ditto_live 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (ditto_live 5.3.1)
 // Platform: Flutter
 // Last Updated: 2026-10-30
 //
@@ -18,7 +18,7 @@
 // 3. ✅ Fast listeners: copy values, move heavy work off the UI isolate
 // 4. ✅ Throttling UI updates for very busy collections
 // 5. ✅ Draining `changes` when onChange is unavoidable
-// 6. ❌ onChange only (results retained in memory, SDK 5.1.0 and 5.2.0)
+// 6. ❌ onChange only (results retained in memory)
 // 7. ❌ Slow async work in a registerObserver listener
 // 8. ❌ Observer without ORDER BY, observer created in build()
 //
@@ -319,7 +319,7 @@ class CallbackOrderCounter {
 
 /// ❌ BAD: onChange only. Every result is also queued in the unconsumed
 /// `changes` stream and stays in memory for the observer's lifetime, so
-/// memory use grows with every update (Note (SDK 5.1.0 and 5.2.0)).
+/// memory use grows with every update (Note (SDK 5.3.1)).
 StoreObserver observeOrdersWithCallbackOnly(Ditto ditto, void Function(int) onCount) {
   return ditto.store.registerObserver(
     'SELECT * FROM orders ORDER BY createdAt DESC',

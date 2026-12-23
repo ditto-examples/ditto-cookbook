@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android)
+// Ditto SDK: 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android)
 //
 // Tests for a local store: merge-sensitive writes, missing and null flags,
 // deletion, the observer lifecycle, subscription rules, and DQL validation.

@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, Node.js test runner)
+// Ditto SDK: 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, Node.js test runner)
 // Several peers in one test process over TCP on 127.0.0.1, and a concurrent-edit
 // test. Run with:
 //   DITTO_LICENSE_TOKEN=... node --test multi-peer-test.js
@@ -42,7 +42,7 @@ async function openSyncedPeers(t, count, { port = 4041, databaseID = '00000000-0
       config.listen.tcp.port = i === 0 ? port : 0;
       if (i > 0) config.connect.tcpServers = [`127.0.0.1:${port}`];
     });
-    // App setup after open, such as indexes. On SDK 5.2+, pass system
+    // App setup after open, such as indexes. Pass system
     // parameters in the DittoConfig above instead.
     await configure?.(ditto);
     ditto.sync.start();

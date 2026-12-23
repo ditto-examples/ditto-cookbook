@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Default data with INITIAL DOCUMENTS
 --
@@ -15,7 +15,7 @@
 --     INSERT, a document with null fields remains.
 --   - Evicted earlier on this device: inserted again.
 --   - Combined with ON ID CONFLICT: parser error.
--- Across devices (SDK 5.1.0 tests):
+-- Across devices (in testing):
 --   - The deletion rule also applies to deletions received from other devices,
 --     and a document with null fields then appears on every device (also when
 --     a newly installed device seeds before it first connects).

@@ -1,13 +1,13 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Indexing and Query Performance
 --
 -- Guide sections (../../guide/reference/best-practices/ and knowledge/):
 -- - § Creating Indexes
 -- - § Index Usage Rules
--- - § Composite indexes and key order (SDK 5.1+)
+-- - § Composite indexes and key order
 -- - § Strict mode and data types
--- - § ADVISE (SDK 5.1+)
+-- - § ADVISE
 -- - § EXPLAIN and PROFILE
 -- - § Query Scope and Execution
 --
@@ -22,9 +22,9 @@
 -- - CREATE INDEX IF NOT EXISTS checks only the name, not the field list.
 --
 -- PATTERNS DEMONSTRATED:
--- 1. ✅ Creating indexes once at startup (composite index, SDK 5.1+)
+-- 1. ✅ Creating indexes once at startup (composite index)
 -- 2. ✅ Index-friendly predicates vs predicates that force a collection scan
--- 3. ✅ ADVISE for index suggestions (development only, SDK 5.1+)
+-- 3. ✅ ADVISE for index suggestions (development only)
 -- 4. ✅ EXPLAIN to check the access path, PROFILE to measure
 -- 5. ✅ One IN :ids query instead of one query per ID
 -- 6. ✅ Index-friendly soft-delete filter
@@ -40,10 +40,8 @@
 
 -- ✅ GOOD: Create the indexes this app relies on, once per launch, after
 -- opening Ditto and before queries and observers start. Composite index
--- (SDK 5.1+): equality field first, then range/sort field. On SDK 5.1.0, keep
--- all keys in one direction, for example (status, createdAt): indexes that mix
--- ASC and DESC keys return results in the wrong order there
--- (§ Known Issues in SDK 5.1.0). Without an index, queries that use it fall
+-- order: equality field first, then the range or sort field in the direction
+-- that the queries sort by. Without an index, queries that use it fall
 -- back to a collection scan (and a JOIN on it fails): report and continue.
 CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ON orders (status, createdAt DESC)
 
@@ -91,7 +89,7 @@ SELECT _id, name FROM products WHERE lower(name) = :name
 SELECT COUNT(*) AS n FROM orders WHERE status = 'urgent' OR notes = 'urgent'
 
 -- ============================================================================
--- PATTERN 3: ADVISE (development only, SDK 5.1+)
+-- PATTERN 3: ADVISE (development only)
 -- ============================================================================
 
 -- ✅ GOOD: ADVISE plans the statement without executing it and suggests
@@ -137,7 +135,7 @@ SELECT * FROM orders WHERE _id = :id
 SELECT * FROM orders WHERE _id IN :ids
 
 -- ✅ GOOD: A full-collection COUNT(*) is answered by a count scan without
--- reading documents (SDK 5.1+). For existence checks, LIMIT 1 is simplest.
+-- reading documents. For existence checks, LIMIT 1 is simplest.
 -- Arguments: {"status": "open"}
 SELECT _id FROM orders WHERE status = :status LIMIT 1
 

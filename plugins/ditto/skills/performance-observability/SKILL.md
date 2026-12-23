@@ -5,11 +5,11 @@ description: "Ditto SDK store observer performance and diagnostics (Flutter, Jav
 
 # Ditto Performance and Observability
 
-Keeps Ditto apps responsive and diagnosable: observers and backpressure, narrow UI updates, redundant writes, indexes, logging, and diagnostics. Targets Ditto SDK 5.2.0 in every SDK.
+Keeps Ditto apps responsive and diagnosable: observers and backpressure, narrow UI updates, redundant writes, indexes, logging, and diagnostics. Targets Ditto SDK 5.3.1 in every SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. DQL examples: `examples/*.sql` (every SDK); API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -18,7 +18,7 @@ Keeps Ditto apps responsive and diagnosable: observers and backpressure, narrow 
 
 ## Prevents
 
-- Memory growth from Flutter `onChange` observers whose `changes` stream is never consumed (SDK 5.1.0 and 5.2.0)
+- Memory growth from Flutter `onChange` observers whose `changes` stream is never consumed
 - Leaked observers (never released, registered in render code, or left to garbage collection)
 - Slow or async work in default observer callbacks; observers stalled because `signalNext()` is never called
 - Full-screen updates from one broad observer at the root of a screen
@@ -44,10 +44,10 @@ Investigating a slow query:
 ```
 - [ ] EXPLAIN: look for scan instead of indexScan on large collections
 - [ ] Check the index usage rules (functions on fields, OR branches, strict mode)
-- [ ] ADVISE (SDK 5.1+) for suggested indexes; add them to startup code
+- [ ] ADVISE for suggested indexes; add them to startup code
 - [ ] PROFILE: compare documentsIn and documentsOut of filter steps
 - [ ] Narrow the query: WHERE, projection, ORDER BY ... LIMIT
-- [ ] During development, lower DQL_SLOW_REQUEST_WARN_SECONDS (SDK 5.1+) in the system parameters of DittoConfig
+- [ ] During development, lower DQL_SLOW_REQUEST_WARN_SECONDS in the system parameters of DittoConfig
 ```
 
 ## Rules
@@ -72,12 +72,12 @@ UPDATE orders SET status = :status WHERE _id = :id AND coalesce(status, :none) !
 
 `§ ON ID CONFLICT`, `§ Prefer field-level updates over whole-document rewrites`, `§ Assigning an object merges it`, `§ Writing from Observers` · Examples: [examples/unnecessary-deltas-good.sql](examples/unnecessary-deltas-good.sql), [examples/unnecessary-deltas-bad.sql](examples/unnecessary-deltas-bad.sql)
 
-### 2. Create the indexes your queries need (HIGH; CRITICAL for strict mode and SDK 5.1.0 key order)
+### 2. Create the indexes your queries need (HIGH; CRITICAL for strict mode)
 
 Indexes are local to each device and persist across restarts. They are used by `execute` and store observers (not by subscriptions), and in-memory stores (Flutter Web, the JavaScript SDK in browsers) do not support them.
 
 ```sql
--- Composite index (SDK 5.1+): equality field first, then the range or sort field
+-- Composite index: equality field first, then the range or sort field
 CREATE INDEX IF NOT EXISTS idx_orders_customer_createdAt ON orders (customerId, createdAt DESC)
 
 -- Index-friendly: equality on the leading key, range and sort on the second key
@@ -86,16 +86,16 @@ SELECT * FROM orders WHERE customerId = :customerId AND createdAt >= :since ORDE
 
 - Index scans: `=`, `IN :values`, ranges, prefix `LIKE 'abc%'`, `!=`, `IS MISSING`
 - **Collection scans**: any function applied to the field (`lower(name) = ...`, `starts_with(...)`, `coalesce(isDeleted, false) = false`), element lookups (`array_contains(tags, 'x')`), and `OR` when any branch is not indexed
-- Match the sort direction of a composite index to avoid an extra sort step. On SDK 5.1.0, keep all keys in one direction (`(customerId, createdAt)`), also for `ADVISE` suggestions: mixed `ASC`/`DESC` keys return wrong order there (`§ Known Issues in SDK 5.1.0`)
-- With `DQL_STRICT_MODE` set to `true`, the planner of SDK 5.1.0 and 5.2.0 does **not** use secondary indexes (ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions); keep the default (`false`) if you rely on indexes
+- Match the sort direction of a composite index to avoid an extra sort step
+- With `DQL_STRICT_MODE` set to `true`, the planner does **not** use secondary indexes (ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions); keep the default (`false`) if you rely on indexes
 - Keep a field's type declarations consistent: per Ditto's docs only its latest CRDT type is indexed (mixed REGISTER/MAP writes risk wrong results), and other declarations read other values
 
-**✅ DO**: create indexes at startup with `CREATE INDEX IF NOT EXISTS`, after Ditto opens and before queries and observers start; run `ADVISE` (SDK 5.1+) for important queries during development and copy the suggested statements into startup code; use `EXPLAIN` to check the access path and `PROFILE` to measure.
+**✅ DO**: create indexes at startup with `CREATE INDEX IF NOT EXISTS`, after Ditto opens and before queries and observers start; run `ADVISE` for important queries during development and copy the suggested statements into startup code; use `EXPLAIN` to check the access path and `PROFILE` to measure.
 **❌ DON'T**: measure with `EXPLAIN` (it never runs the query); run `ADVISE AND PROVISION` in production (it creates indexes); index every field "just in case" (each costs write time and storage); expect `IF NOT EXISTS` to update a definition (it checks only the name).
 
 Index usage table, `EXPLAIN`/`PROFILE` output, directives, query scope: [reference/optimization-patterns.md](reference/optimization-patterns.md#index-usage-rules).
 
-`§ Indexing and Query Performance`, `§ Index Usage Rules`, `§ ADVISE (SDK 5.1+)`, `§ EXPLAIN and PROFILE` · Example: [examples/indexing-query-performance.sql](examples/indexing-query-performance.sql)
+`§ Indexing and Query Performance`, `§ Index Usage Rules`, `§ ADVISE`, `§ EXPLAIN and PROFILE` · Example: [examples/indexing-query-performance.sql](examples/indexing-query-performance.sql)
 
 ### 3. Consume observer results in one place and copy them out (HIGH)
 
@@ -108,7 +108,7 @@ Copy plain values (or your own model objects) out of each result and keep no res
 | Kotlin | Collect `observe(...)` in the owner's scope, or a suspending handler | Released with `close()` (or by cancelling the collecting coroutine), not `cancel()` |
 | Swift | The `handler:` of `registerObserver` | Runs on the main queue unless you pass `deliverOn:` |
 
-> **Note (SDK 5.1.0 and 5.2.0):** In Flutter, with `onChange` (and always with `registerObserverV2`), every result is **also** queued in `changes`, and memory grows with every update until something listens: listen right after registering, or drain it (`observer.changes.listen((_) {})`).
+> **Note:** In Flutter, with `onChange` (and always with `registerObserverV2`), every result is **also** queued in `changes`, and memory grows with every update until something listens: listen right after registering, or drain it (`observer.changes.listen((_) {})`).
 
 **Detection**: Flutter `onChange:` with no `.changes.listen` / `await for` on the same observer; result or row objects in state or caches; displayed lists without `ORDER BY`.
 
@@ -140,7 +140,7 @@ Without backpressure, Ditto does not wait for your code before delivering the ne
 
 ### 6. Use backpressure for slow or async work (HIGH)
 
-While your code is busy, Ditto holds back further updates and later delivers the latest state, so intermediate results are merged instead of queued (SDK 5.1+).
+While your code is busy, Ditto holds back further updates and later delivers the latest state, so intermediate results are merged instead of queued.
 
 | Situation | Flutter | JavaScript | Kotlin | Swift |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ While your code is busy, Ditto holds back further updates and later delivers the
 
 With `signalNext`, the observer delivers one result and then waits. **If you never call it, the observer stops delivering updates.** Call it in `finally` (or `defer`) so an error does not stall the observer. In Flutter, do not pause or resume the `changes` stream of such an observer; `signalNext()` has no effect on `registerObserverV2` observers.
 
-`§ Backpressure (SDK 5.1+)`, `§ Choosing an observer API`, `§ Backpressure in Flutter` · Example: `observer-backpressure` in `examples/<sdk>/` · Flutter `await for` code: [reference](reference/optimization-patterns.md#backpressure-example-registerobserverv2)
+`§ Backpressure`, `§ Choosing an observer API`, `§ Backpressure in Flutter` · Example: `observer-backpressure` in `examples/<sdk>/` · Flutter `await for` code: [reference](reference/optimization-patterns.md#backpressure-example-registerobserverv2)
 
 ### 7. Keep UI updates partial (HIGH)
 
@@ -167,7 +167,7 @@ An observer delivers a new result for **any** change that affects its query. Upd
 - Map results to immutable models that compare by content if you rely on equality to skip updates
 - Use a differ only where you need to know what changed (for example an animated list)
 
-**❌ DON'T**: register an observer per list row (60+ stall on 5.1.0); update the entire screen from one root observer on every change; diff large or unbounded result sets (the differ keeps the previous result in memory; bound diffed queries with `LIMIT`).
+**❌ DON'T**: register an observer per list row; update the entire screen from one root observer on every change; diff large or unbounded result sets (the differ keeps the previous result in memory; bound diffed queries with `LIMIT`).
 
 Differ index semantics: [reference/optimization-patterns.md](reference/optimization-patterns.md#differ).
 
@@ -194,12 +194,12 @@ Configure the logger before Ditto opens, so startup is logged with your settings
 
 `system:` virtual collections (`system:system_info`, `system:indexes`, `system:data_sync_info`, `system:active_requests`, and others) are local, read only, and snapshot-based. Query them with `execute` when needed.
 
-**✅ DO**: for live sync status, use one observer with a trivial callback; pass diagnostic parameters in the system parameters of `DittoConfig` on every open (not persisted; on SDK 5.1, `ALTER SYSTEM` after open, before sync) and use `ALTER SYSTEM` for run-time changes such as a support session; include `system:sync_degradations` (SDK 5.2+) in diagnostics; create support bundles with `EXECUTE FUNCTION system_request_support_bundle()` (SDK 5.2+).
+**✅ DO**: for live sync status, use one observer with a trivial callback; pass diagnostic parameters in the system parameters of `DittoConfig` on every open (not persisted) and use `ALTER SYSTEM` for run-time changes such as a support session; include `system:sync_degradations` in diagnostics; create support bundles with `EXECUTE FUNCTION system_request_support_bundle()`.
 **❌ DON'T**: register long-lived observers on `system:system_info`, or observers on `system:data_sync_info` in many places.
 
 Collections, sample queries, and diagnostic parameters: [reference/optimization-patterns.md](reference/optimization-patterns.md#system-virtual-collections).
 
-`§ System Virtual Collections`, `§ Monitoring Sync Status`, `§ System Parameters Reference`, `§ Support bundles (SDK 5.2+)` · Example: `logging-configuration-good` in `examples/<sdk>/`
+`§ System Virtual Collections`, `§ Monitoring Sync Status`, `§ System Parameters Reference`, `§ Support bundles` · Example: `logging-configuration-good` in `examples/<sdk>/`
 
 ## Checklist
 

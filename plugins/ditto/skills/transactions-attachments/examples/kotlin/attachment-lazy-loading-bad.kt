@@ -1,4 +1,4 @@
-// Attachment loading anti-patterns in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Attachment loading anti-patterns in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Every example compiles, but downloads far more than needed, never finishes,
 // or keeps fetching after the UI is gone. The corrected versions are in

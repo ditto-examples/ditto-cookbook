@@ -7,7 +7,7 @@ A condensed summary of the main recommendations. Follow the links for the reason
 **Setup and lifecycle** ([SDK Setup and Lifecycle](setup-and-lifecycle.md))
 - ✅ Open one `Ditto` instance per persistence directory and share it.
 - ✅ For Ditto Server connections, set the expiration handler before you start sync; check the login result the way your SDK reports it, and never let an error escape from the handler.
-- ✅ Pass system parameters in the system parameters of `DittoConfig` on every open (SDK 5.2+); use `ALTER SYSTEM` only for values that change while the app runs.
+- ✅ Pass system parameters in the system parameters of `DittoConfig` on every open; use `ALTER SYSTEM` only for values that change while the app runs.
 - ✅ Configure the logger before you open Ditto (in Flutter, after `Ditto.init()`).
 - ✅ Release observers and subscriptions, stop fetchers, and await pending work before you close Ditto; where a write must reach another device, wait until it is confirmed.
 - ✅ On a shared device, sign a user out in the order of [Switching users on a shared device](setup-and-lifecycle.md#switching-users-on-a-shared-device).
@@ -26,7 +26,7 @@ A condensed summary of the main recommendations. Follow the links for the reason
 - ✅ Read an empty result as "not on this device", and read synced data through an observer.
 - ✅ Filter optional flags with `coalesce(flag, false) = false`; test whether a field is absent with `IS MISSING` (present: `IS NOT MISSING`).
 - ✅ Project only the fields you need, and add `ORDER BY` (with a tie-breaker) to observer queries.
-- ✅ Create indexes at startup with `CREATE INDEX IF NOT EXISTS`; check plans with `EXPLAIN` and `ADVISE` (SDK 5.1+).
+- ✅ Create indexes at startup with `CREATE INDEX IF NOT EXISTS`; check plans with `EXPLAIN` and `ADVISE`.
 
 **Sync and observers** ([Sync and Subscriptions](sync-and-subscriptions.md), [Observing Changes](observers.md))
 - ✅ Scope subscriptions by stable partition keys (tenant, store, user), keep them stable and owned by an app- or feature-level service, and filter UI views locally instead of re-registering.
@@ -51,7 +51,7 @@ A condensed summary of the main recommendations. Follow the links for the reason
 |---|---|
 | A statement throws, or returns nothing although the data is on the device | [When a Statement Fails or Returns Nothing](dql.md#when-a-statement-fails-or-returns-nothing) |
 | Data does not appear on another device, stops updating, or comes back | [When Data Does Not Sync](sync-and-subscriptions.md#when-data-does-not-sync) |
-| No peer connects | [Diagnosing transport problems (SDK 5.1+)](setup-and-lifecycle.md#diagnosing-transport-problems-sdk-51) |
+| No peer connects | [Diagnosing transport problems](setup-and-lifecycle.md#diagnosing-transport-problems) |
 | A query is slow | The steps at the top of [Indexing and Query Performance](indexing-and-performance.md) |
 | A screen janks or memory grows | [Observing Changes](observers.md) and [Query Scope and Execution](indexing-and-performance.md#query-scope-and-execution) |
 

@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (com.ditto:ditto-kotlin 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (com.ditto:ditto-kotlin 5.3.1)
 // Platform: Kotlin (Android)
 // Last Updated: 2026-11-06
 //

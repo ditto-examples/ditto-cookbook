@@ -1,14 +1,14 @@
-// Observer backpressure for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0).
+// Observer backpressure for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1).
 //
 // registerObserver asks for the next result as soon as the handler returns, so
 // a synchronous handler has backpressure and an async one does not: it returns
-// at its first await, and calls overlap. registerObserverWithSignalNext (SDK
-// 5.1+) delivers one result, then waits until signalNext() is called; changes
+// at its first await, and calls overlap. registerObserverWithSignalNext
+// delivers one result, then waits until signalNext() is called; changes
 // that happen meanwhile are merged into one later call with the latest result.
 // If signalNext() is never called, the observer stops delivering updates.
 // JavaScript has no registerObserverV2.
 //
-// Guide: § Backpressure in JavaScript, § Backpressure (SDK 5.1+), § Store Observers in JavaScript
+// Guide: § Backpressure in JavaScript, § Backpressure, § Store Observers in JavaScript
 
 // Placeholder: report the error to your logging or crash-reporting pipeline.
 function showError(error) {

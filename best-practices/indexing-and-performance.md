@@ -1,6 +1,6 @@
 # Indexing and Query Performance
 
-**Create the indexes that your important queries need at startup with `CREATE INDEX IF NOT EXISTS`, choose them with `ADVISE`, and confirm the plan with `EXPLAIN` and the time with `PROFILE`.** Indexes let the query engine find matching documents without scanning a whole collection. They speed up `WHERE` filters, `ORDER BY` clauses, and the inner side of a JOIN (see [Joining Collections (SDK 5.1+)](dql.md#joining-collections-sdk-51)). Every index also has a cost: it is updated on every write to the collection, uses storage, and creating it scans the whole collection.
+**Create the indexes that your important queries need at startup with `CREATE INDEX IF NOT EXISTS`, choose them with `ADVISE`, and confirm the plan with `EXPLAIN` and the time with `PROFILE`.** Indexes let the query engine find matching documents without scanning a whole collection. They speed up `WHERE` filters, `ORDER BY` clauses, and the inner side of a JOIN (see [Joining Collections](dql.md#joining-collections)). Every index also has a cost: it is updated on every write to the collection, uses storage, and creating it scans the whole collection.
 
 Indexes help most when a query returns a small fraction of a collection, because the engine can skip the documents that do not match. For queries that return most of a collection, an index adds little.
 
@@ -8,7 +8,7 @@ To speed up a slow query:
 
 1. Run it with `EXPLAIN` (see [Reading an EXPLAIN plan](#reading-an-explain-plan)). A `scan` on a large collection, instead of an `indexScan` or `idScan`, means that no index serves the query.
 2. Check the condition against [Index Usage Rules](#index-usage-rules): a function applied to the field, an `OR` branch without an index, and lookups of an element in an array never use an index.
-3. Ask `ADVISE` for an index (see [ADVISE (SDK 5.1+)](#advise-sdk-51)), and create it at startup.
+3. Ask `ADVISE` for an index (see [ADVISE](#advise)), and create it at startup.
 4. Measure with `PROFILE` before and after (see [Measuring with PROFILE](#measuring-with-profile)): a `filter` whose `documentsIn` is much larger than its `documentsOut` reads documents only to discard them, and an index on a field with few distinct values can make a query slower.
 5. If the plan is fine, reduce how much the query returns and how often it runs (see [Query Scope and Execution](#query-scope-and-execution)).
 
@@ -30,9 +30,9 @@ DROP INDEX [IF EXISTS] <name> ON <collection>
 ```
 
 - **Single-field indexes** cover one field. `ASC` is the default.
-- **Composite indexes (SDK 5.1+)** cover several fields in order. Put equality fields first and range or sort fields last (see [Index Usage Rules](#index-usage-rules)). On SDK 5.1.0, do not mix `ASC` and `DESC` keys in one index: queries that use such an index can return their results in the wrong order (see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510)).
+- **Composite indexes** cover several fields in order. Put equality fields first and range or sort fields last (see [Index Usage Rules](#index-usage-rules)).
 - **Nested paths** use dot notation, for example `address.city`.
-- **Array and object values (SDK 5.1+)** can be indexed, but only as whole values: an index on `tags` speeds up `tags = ['x', 'y']`, not "contains `'x'`", and an index on `address` does not help a filter on `address.city`. Index the full path you filter on.
+- **Array and object values** can be indexed, but only as whole values: an index on `tags` speeds up `tags = ['x', 'y']`, not "contains `'x'`", and an index on `address` does not help a filter on `address.city`. Index the full path you filter on.
 - **Expression indexes do not exist.** `CREATE INDEX ... (lower(name))` is a parser error. Partial and functional indexes are not supported.
 - Documents that do not contain the indexed field are still covered by SDK indexes, so `IS MISSING` and `!=` filters return correct results through an index.
 
@@ -82,13 +82,13 @@ Example output for the indexes created above:
 **✅ DO:**
 - Create indexes at startup with `CREATE INDEX IF NOT EXISTS`, which is idempotent and needs no extra query.
 - Create indexes after opening Ditto and before your queries and observers start, so the first queries already benefit.
-- Use [ADVISE](#advise-sdk-51) during development to decide which indexes to create.
+- Use [ADVISE](#advise) during development to decide which indexes to create.
 - Drop indexes that no queries use any more; every index costs write time and storage.
 
 **❌ DON'T:**
 - Create indexes on demand right before a query; creation scans the collection.
 - Index every field "just in case".
-- Index a field with only a few distinct values (a boolean, a status with two or three values) on its own. The planner uses such an index, and it can be slower than no index: in our testing with SDK 5.1.0 and 5.2.0, an index on `status` alone made a query on 100,000 documents 1.3 to 1.6 times slower than no index, while a composite index on `(store, status)` made it about 5 times faster (see [On SDK 5.1.0 and 5.2.0, an index on a field with two values made a query slower than no index](../knowledge/observations/performance-measurements.md#on-sdk-510-and-520-an-index-on-a-field-with-two-values-made-a-query-slower-than-no-index)). Put such fields after a selective key in a composite index, and measure the time after adding an index, not only the plan.
+- Index a field with only a few distinct values (a boolean, a status with two or three values) on its own. The planner uses such an index, and it can be slower than no index: in our testing, an index on `status` alone made a query on 100,000 documents about 1.4 times slower than no index, while a composite index on `(store, status)` made it about 5 times faster (see [An index on a field with two values made a query slower than no index](../knowledge/observations/performance-measurements.md#an-index-on-a-field-with-two-values-made-a-query-slower-than-no-index)). Put such fields after a selective key in a composite index, and measure the time after adding an index, not only the plan.
 - Rely on indexes when [strict mode](data-modeling.md#strict-mode) is enabled (see [Strict mode and data types](#strict-mode-and-data-types)).
 
 ```sql
@@ -104,11 +104,11 @@ The code for creating indexes at startup: [Flutter](platforms/flutter.md#app-sta
 
 ### Upgrading and downgrading
 
-SDK 5.1 uses a new on-disk index format and migrates existing indexes automatically the first time an app starts with it. SDK 5.2 keeps that format, so an app can move between 5.1 and 5.2 without migration. Upgrade devices on SDK 5.0.x directly to 5.2.0, not through 5.1.0: on a store that 5.1.0 has migrated, writes to a collection whose index was created while the collection was empty fail with `no such table: ___idx_coll_...`, and in our testing that store stayed broken after a later upgrade to 5.2.0 (see [An index created on an empty collection breaks in the 5.1.0 migration](../knowledge/observations/dql-behavior.md#an-index-created-on-an-empty-collection-breaks-in-the-510-migration)). Dropping that index (`DROP INDEX ... ON ...`) and creating it again fixed it. To downgrade to 5.0 or v4, go through SDK 5.0.2 or later (or 4.14.6 or later), which converts the format back and replaces each composite index with one single-field index per key. See the [indexing documentation](https://docs.ditto.live/dql/indexing#migration), the migration guides, and [Rolling Back](../knowledge/upgrading.md#rolling-back).
+SDK 5.1 introduced a new on-disk index format, which 5.2 and 5.3 keep, and an app that comes from 5.0 migrates its indexes automatically at the first start. Upgrade devices on SDK 5.0.x directly to 5.3, not through 5.1.0: on a store that 5.1.0 has migrated, writes to a collection whose index was created while the collection was empty fail with `no such table: ___idx_coll_...`, and in our testing that store stayed broken after a later upgrade to 5.3.1 (see [An index broken by the migration to 5.1.0 stays broken on later releases](../knowledge/observations/dql-behavior.md#an-index-broken-by-the-migration-to-510-stays-broken-on-later-releases)). Dropping that index (`DROP INDEX ... ON ...`) and creating it again fixed it when we tested that on 5.2.0. To downgrade to 5.0 or v4, go through SDK 5.0.2 or later (or 4.14.6 or later), which converts the format back and replaces each composite index with one single-field index per key. See the [indexing documentation](https://docs.ditto.live/dql/indexing#migration), the migration guides, and [Rolling Back](../knowledge/upgrading.md#rolling-back).
 
 ## Index Usage Rules
 
-The query planner chooses indexes by rules, not by statistics about your data, and `EXPLAIN` shows the plans below. In our testing with SDK 5.1.0 and 5.2.0 on 50,000 documents, 11 of these conditions produced the listed plans; `status = 'open'` with 5,000 matches took 6 ms through the index, and `LIKE '%001%'` or `lower(status) = 'open'` took 43 to 64 ms as a collection scan (see [Eleven conditions of the Index Usage Rules table produced the plans it lists](../knowledge/observations/dql-behavior.md#eleven-conditions-of-the-index-usage-rules-table-produced-the-plans-it-lists)).
+The query planner chooses indexes by rules, not by statistics about your data, and `EXPLAIN` shows the plans below. In our testing on 50,000 documents, the conditions that we ran produced the listed plans; `status = 'open'` with 5,000 matches took 7 to 11 ms through the index, and `LIKE '%001%'` or `lower(status) = 'open'` took 61 to 91 ms as a collection scan (see [The conditions of the Index Usage Rules table produced the plans it lists](../knowledge/observations/dql-behavior.md#the-conditions-of-the-index-usage-rules-table-produced-the-plans-it-lists)).
 
 | Predicate | Plan | Notes |
 |---|---|---|
@@ -124,13 +124,13 @@ The query planner chooses indexes by rules, not by statistics about your data, a
 | `_id = :id`, `_id IN :ids`, `USE IDS` | ID scan | No index needed |
 | `a = 1 OR b = 2` (both indexed) | Union scan | |
 | `a = 1 OR b = 2` (`b` not indexed) | **Collection scan** | Every `OR` branch must be indexable |
-| `a = 1 AND b = 2` (separate indexes) | Intersect scan | A composite index on `(a, b)` is generally better; in our testing, the intersect scan was slower than the more selective index alone, and its time varied widely with `LIMIT` (see [On SDK 5.1.0 and 5.2.0, an index on a field with two values made a query slower than no index](../knowledge/observations/performance-measurements.md#on-sdk-510-and-520-an-index-on-a-field-with-two-values-made-a-query-slower-than-no-index)) |
+| `a = 1 AND b = 2` (separate indexes) | Intersect scan | A composite index on `(a, b)` is generally better; in our testing, the intersect scan was slower than the more selective index alone, and its time varied widely with `LIMIT` (see [An index on a field with two values made a query slower than no index](../knowledge/observations/performance-measurements.md#an-index-on-a-field-with-two-values-made-a-query-slower-than-no-index)) |
 | `address.city = 'Tokyo'` (index on `address.city`) | Index scan | Index the full path you filter on |
 | `tags = ['x', 'y']` (index on `tags`) | Index scan | Whole-value match only |
 | `array_contains(tags, 'x')`, `:tag IN tags` | Collection scan | Element lookups cannot use an index |
 | `SELECT COUNT(*) FROM orders` (no `WHERE`) | Count scan | Does not read documents (see [A full COUNT(*) is fast, and indexes made selective queries several times faster](../knowledge/observations/performance-measurements.md#a-full-count-is-fast-and-indexes-made-selective-queries-several-times-faster)) |
 
-### Composite indexes and key order (SDK 5.1+)
+### Composite indexes and key order
 
 A composite index works like a phone book sorted by last name, then first name: it is efficient when the query fixes the leading fields with equality and then filters or sorts by the next one.
 
@@ -156,7 +156,7 @@ ORDER BY createdAt ASC
 
 **Why:** The planner can read a composite index in key order and stop early. When the sort direction or key order does not match, it has to collect all matching documents and sort them, which costs memory and time on large results.
 
-On SDK 5.1.0, this advice applies only to indexes whose keys all have the same direction. With an index that mixes `ASC` and `DESC` keys, such as `(customerId, createdAt DESC)`, 5.1.0 skips the sort but returns the results in the wrong order, and with `LIMIT` it returns the wrong documents. Use `(customerId, createdAt)` on 5.1.0 and accept the extra sort step (see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510) and [On SDK 5.1.0, composite indexes with a descending key return rows in the wrong order](../knowledge/observations/dql-behavior.md#on-sdk-510-composite-indexes-with-a-descending-key-return-rows-in-the-wrong-order)).
+An index may mix directions, such as `(customerId, createdAt DESC)`: in our testing, it returned the rows in the right order (see [Index plans returned the right rows in the right order](../knowledge/observations/dql-behavior.md#index-plans-returned-the-right-rows-in-the-right-order)).
 
 ### Covering scans
 
@@ -167,14 +167,14 @@ When a query projects only fields that are in the index (plus `_id`), the planne
 SELECT _id, status FROM orders WHERE status = :status
 ```
 
-Projecting only the fields a screen needs therefore helps twice: less data is materialized, and some queries avoid document fetches entirely. The second effect is the larger one: in our testing with SDK 5.1.0 and 5.2.0 (5,000 of 50,000 documents of about 1 KB matching), `SELECT _id, status` answered from the index took 15.5 to 16.6 ms, while adding one field outside the index or using `SELECT *` took 22.9 to 26 ms; once documents had to be fetched, projecting fewer fields saved almost nothing (see [A query answered from the index alone took about two thirds of the time](../knowledge/observations/performance-measurements.md#a-query-answered-from-the-index-alone-took-about-two-thirds-of-the-time)). (On SDK 5.1.0, an indexed query that projects fields and sorts by one of them can return the rows in the wrong order; see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510).)
+Projecting only the fields a screen needs therefore helps twice: less data is materialized, and some queries avoid document fetches entirely. The second effect is the larger one: in our testing (5,000 of 50,000 documents of about 1 KB matching), `SELECT _id, status` answered from the index took 17 to 19 ms, while adding one field outside the index or using `SELECT *` took 24 to 29 ms; once documents had to be fetched, projecting fewer fields saved nothing (see [A query answered from the index alone took about two thirds of the time](../knowledge/observations/performance-measurements.md#a-query-answered-from-the-index-alone-took-about-two-thirds-of-the-time)).
 
 ### Strict mode and data types
 
-- **Strict mode:** with `DQL_STRICT_MODE` set to `true`, the query planner of SDK 5.1.0 and 5.2.0 does not use secondary indexes: queries that would use an index scan fall back to a collection scan, both for existing indexes and for indexes created while strict mode is enabled. ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions; turning strict mode off makes the existing indexes work again (see [With strict mode on, the planner does not use secondary indexes](../knowledge/observations/dql-behavior.md#with-strict-mode-on-the-planner-does-not-use-secondary-indexes)). Keep the default (`false`) if you rely on indexes. See [Strict Mode](data-modeling.md#strict-mode).
+- **Strict mode:** with `DQL_STRICT_MODE` set to `true`, the query planner does not use secondary indexes: queries that would use an index scan fall back to a collection scan, both for existing indexes and for indexes created while strict mode is enabled. ID lookups and full-collection `COUNT(*)` are not affected, and `ADVISE` returns no suggestions; turning strict mode off makes the existing indexes work again (see [With strict mode on, the planner does not use secondary indexes](../knowledge/observations/dql-behavior.md#with-strict-mode-on-the-planner-does-not-use-secondary-indexes)). Keep the default (`false`) if you rely on indexes. See [Strict Mode](data-modeling.md#strict-mode).
 - **Mixed CRDT types:** according to Ditto's documentation, only the most recently written CRDT type of a field is indexed, so if the same field is written with different type declarations (for example once as `REGISTER` and once as `MAP`), an index on it can return incorrect or mis-ordered results for queries that request the other type. In our testing, the results were the same with and without the index, because only the query without a declaration used it; what did show is that the same document reads differently depending on the declaration (see [Mixed type declarations change what a query reads, not the index results](../knowledge/observations/dql-behavior.md#mixed-type-declarations-change-what-a-query-reads-not-the-index-results) and [Keep type declarations consistent](data-modeling.md#keep-type-declarations-consistent)). Keep type declarations consistent, and do not index fields that are written with more than one type.
 
-## ADVISE (SDK 5.1+)
+## ADVISE
 
 Prefix a statement with `ADVISE` to get index recommendations for it. The statement is planned but **not executed**, and no documents are read or written. `ADVISE` is available on Small Peers for `SELECT`, `UPDATE`, `DELETE`, `EVICT`, and `INSERT ... SELECT`.
 
@@ -201,7 +201,7 @@ Example output (one row, formatted for readability):
 }
 ```
 
-SDK 5.1.0 and 5.2.0 return the same suggestion (see [ADVISE returned the documented output](../knowledge/observations/dql-behavior.md#advise-returned-the-documented-output)). On 5.1.0, do not create it as suggested: it mixes `ASC` and `DESC` keys, which returns the results in the wrong order on that release (see [Known Issues in SDK 5.1.0](../knowledge/upgrading.md#known-issues-in-sdk-510)).
+In our testing, `ADVISE` returned this suggestion (see [ADVISE returned the documented output](../knowledge/observations/dql-behavior.md#advise-returned-the-documented-output)).
 
 When related indexes already exist, they are listed in `existingIndexes`, and the suggestion builds on the query's predicates:
 
@@ -239,14 +239,14 @@ Development helpers that print the suggestions of `ADVISE` and the profile row o
 
 ## EXPLAIN and PROFILE
 
-`EXPLAIN` and `PROFILE` answer different questions (the table was checked on SDK 5.1.0 and 5.2.0; see [EXPLAIN runs no statement, and PROFILE runs it](../knowledge/observations/dql-behavior.md#explain-runs-no-statement-and-profile-runs-it)):
+`EXPLAIN` and `PROFILE` answer different questions (the table was checked; see [EXPLAIN runs no statement, and PROFILE runs it](../knowledge/observations/dql-behavior.md#explain-runs-no-statement-and-profile-runs-it)):
 
 | | `EXPLAIN` | `PROFILE` |
 |---|---|---|
 | Executes the statement | ❌ (parse and plan only) | ✅ |
 | Returns | The query plan | The normal results, followed by one extra profile row |
 | Use it to | Check which access path and indexes are used | Measure where time is spent and how many documents flow through each step |
-| Statements | `SELECT`, mutations (SDK 5.1+), `CREATE INDEX` / `DROP INDEX`, and `ADVISE` (not `SHOW` or `ALTER SYSTEM`) | `SELECT` and mutations (`INSERT`, `UPDATE`, `DELETE`, `EVICT`) get a profile row; mutations are executed. `PROFILE SHOW` returns only the `SHOW` result |
+| Statements | `SELECT`, mutations, `CREATE INDEX` / `DROP INDEX`, and `ADVISE` (not `SHOW` or `ALTER SYSTEM`) | `SELECT` and mutations (`INSERT`, `UPDATE`, `DELETE`, `EVICT`) get a profile row; mutations are executed. `PROFILE SHOW` returns only the `SHOW` result |
 
 **❌ DON'T:**
 
@@ -283,7 +283,7 @@ Read the plan from top to bottom, in the order data flows. The operators you wil
 | `fetch` | Loads the documents found by a scan |
 | `filter` | Applies the full `WHERE` condition (always reapplied after an index scan) |
 | `sort` / `limit` / `projection` | Ordering, row limit, and the `SELECT` list |
-| `nlJoin` | Nested-loop JOIN (SDK 5.1+) |
+| `nlJoin` | Nested-loop JOIN |
 
 ### Measuring with PROFILE
 
@@ -342,11 +342,11 @@ Indexes are only part of query performance. How much data a query touches and ho
 - **Project only what you need.** `SELECT _id, status, total` materializes less data than `SELECT *` and can enable covering scans. (Subscriptions are different: they always sync whole documents and only accept `SELECT *`; see [Subscription Rules](sync-and-subscriptions.md#subscription-rules).)
 - **Use `LIMIT` for local queries** that only need the first rows (for example the latest 50 orders), together with `ORDER BY`.
 - **Keep query strings constant and pass values as parameters.** A string built for every value is unsafe (see [Parameters and Literals](dql.md#parameters-and-literals)). It was not measurably slower in our testing (see [Constant query strings were not faster](../knowledge/observations/performance-measurements.md#constant-query-strings-were-not-faster)), so the reason is safety, not speed.
-- **Keep observer result sets small.** A store observer re-runs its query and delivers the full result set whenever relevant data changes. In our testing, an observer of 5,000 documents was called about 5 to 6 times later after a write than one limited to 50 rows on SDK 5.1.0 and 5.2.0, and an observer that returned 200 documents while other devices kept updating them grew the process's memory on every callback, steadily for 10 minutes, until it was cancelled (see [On SDK 5.1.0 and 5.2.0, an observer of 5,000 documents was called about 5 to 6 times later than one of 50](../knowledge/observations/performance-measurements.md#on-sdk-510-and-520-an-observer-of-5000-documents-was-called-about-5-to-6-times-later-than-one-of-50) and [An observer of 200 documents grows memory on every callback](../knowledge/observations/performance-measurements.md#an-observer-of-200-documents-grows-memory-on-every-callback)). On devices that run for hours, observe only the rows on screen and cancel observers of screens that are not visible. Prefer several focused observers with `WHERE` and `LIMIT` over one observer of a whole collection (see [Partial UI Updates](observers.md#partial-ui-updates)); a write to another collection does not call an observer (see [When Observers Fire](observers.md#when-observers-fire)).
+- **Keep observer result sets small.** A store observer re-runs its query and delivers the full result set whenever relevant data changes. In our testing, an observer of 5,000 documents was called about 5 to 7 times later after a write than one limited to 50 rows, and an observer that returned 200 documents while other devices kept updating them grew the process's memory on every callback, steadily for 10 minutes, until it was cancelled (see [An observer of 5,000 documents was called several times later than one of 50](../knowledge/observations/performance-measurements.md#an-observer-of-5000-documents-was-called-several-times-later-than-one-of-50) and [An observer of 200 documents grows memory on every callback](../knowledge/observations/performance-measurements.md#an-observer-of-200-documents-grows-memory-on-every-callback)). On devices that run for hours, observe only the rows on screen and cancel observers of screens that are not visible. Prefer several focused observers with `WHERE` and `LIMIT` over one observer of a whole collection (see [Partial UI Updates](observers.md#partial-ui-updates)); a write to another collection does not call an observer (see [When Observers Fire](observers.md#when-observers-fire)).
 
 **❌ DON'T:**
 - Observe an entire large collection and filter or paginate in app code.
-- Run queries in a tight loop when one query with `IN :ids` can return the same data. Each `execute` call has a fixed cost: in our testing with SDK 5.1.0 and 5.2.0, reading 500 of 20,000 documents took 0.8 to 0.9 seconds as 500 `_id = :id` queries and 6 to 15 ms as one `_id IN :ids` query (see [The number of execute calls matters more than the number of documents](../knowledge/observations/performance-measurements.md#the-number-of-execute-calls-matters-more-than-the-number-of-documents)).
+- Run queries in a tight loop when one query with `IN :ids` can return the same data. Each `execute` call has a fixed cost: in our testing, reading 500 of 20,000 documents took about 60 ms as 500 `_id = :id` queries and 6 ms as one `_id IN :ids` query (see [The number of execute calls matters more than the number of documents](../knowledge/observations/performance-measurements.md#the-number-of-execute-calls-matters-more-than-the-number-of-documents)).
 
 ```sql
 -- ❌ BAD: one query per ID, run once for every ID in a loop
@@ -360,11 +360,11 @@ SELECT * FROM orders WHERE _id IN :ids
 
 ### Counting documents
 
-A full-collection `COUNT(*)` is answered by a dedicated count scan (SDK 5.1+) without reading documents, so it is cheap enough for badges and dashboard totals: Ditto's 5.1 benchmark measured a median of 0.89 ms for about 93,000 documents on one Android device (Orion O6), and 13.89 ms for a filtered count. Our own measurements on a Mac point the same way (see [A full COUNT(*) is fast, and indexes made selective queries several times faster](../knowledge/observations/performance-measurements.md#a-full-count-is-fast-and-indexes-made-selective-queries-several-times-faster)). Performance depends on the device, data shape, indexes, and query mix, so test representative workloads on your target hardware.
+A full-collection `COUNT(*)` is answered by a dedicated count scan without reading documents, so it is cheap enough for badges and dashboard totals: Ditto's 5.1 benchmark measured a median of 0.89 ms for about 93,000 documents on one Android device (Orion O6), and 13.89 ms for a filtered count. Our own measurements on a Mac point the same way (see [A full COUNT(*) is fast, and indexes made selective queries several times faster](../knowledge/observations/performance-measurements.md#a-full-count-is-fast-and-indexes-made-selective-queries-several-times-faster)). Performance depends on the device, data shape, indexes, and query mix, so test representative workloads on your target hardware.
 
 A filtered `COUNT(*)` still has to evaluate the filter, so index the filtered fields. To check whether any matching document exists, `SELECT _id ... LIMIT 1` remains the simplest query.
 
-### Long-running requests (SDK 5.1+)
+### Long-running requests
 
 Two system parameters help you detect and contain slow DQL requests:
 
@@ -383,6 +383,6 @@ The warning reads `Slow DQL request dump entry="{...}"` and includes the plan an
 
 ### Query execution and the UI thread
 
-`execute` is asynchronous in every SDK, but where the query runs differs. On native platforms, the Flutter SDK runs each query on a worker isolate that it manages, so a slow query does not block the UI isolate, and an experimental setting runs queries inline instead. The JavaScript, Kotlin, and Swift SDKs return a promise, a suspending call, or an `async` call that you await from your own concurrency context. Kotlin's suspending `execute` still blocks the thread that calls it for the whole query: in our testing, a coroutine on the same thread ran once during a query of about 200 ms, so call it from `Dispatchers.IO` or `Dispatchers.Default`, not from the main thread (see [In Kotlin, store.execute blocks the thread of its caller](../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-blocks-the-thread-of-its-caller)). Decode large results and do heavy work on the values off the UI thread in every SDK.
+`execute` is asynchronous in every SDK, but where the query runs differs. On native platforms, the Flutter SDK runs each query on a worker isolate that it manages, so a slow query does not block the UI isolate, and an experimental setting runs queries inline instead. The JavaScript, Kotlin, and Swift SDKs return a promise, a suspending call, or an `async` call that you await from your own concurrency context. Kotlin's `execute` suspends without blocking the thread that calls it: in our testing, a coroutine on the same thread kept running during a query of 122 to 552 ms (see [In Kotlin, store.execute suspends without blocking the thread of its caller](../knowledge/observations/kotlin-sdk.md#in-kotlin-storeexecute-suspends-without-blocking-the-thread-of-its-caller)). Decode large results and do heavy work on the values off the UI thread in every SDK.
 
 How each SDK runs queries: [Flutter](platforms/flutter.md#executing-dql-in-flutter) · [JavaScript](platforms/javascript.md#executing-dql-in-javascript) · [Kotlin](platforms/kotlin.md#executing-dql-in-kotlin) · [Swift](platforms/swift.md#executing-dql-in-swift).

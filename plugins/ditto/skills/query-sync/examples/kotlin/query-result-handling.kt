@@ -1,4 +1,4 @@
-// Handling DittoQueryResult and DittoQueryResultItem in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Handling DittoQueryResult and DittoQueryResultItem in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Rules:
 // - store.execute(query, args) without a handler returns Unit. To read the

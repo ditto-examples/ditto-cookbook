@@ -113,7 +113,7 @@ Startup code, timers, and "on first launch" code run once per device, each over 
 - A parent shown as complete without its children. A transaction arrives whole only where the subscriptions of the device and of every relay cover all of its documents.
 - An attachment assumed to be fetchable as soon as its document has arrived, or a token passed to another device outside a synced document.
 
-`§ Transactions and Sync`, `§ Separate collections with JOIN (SDK 5.1+)`, `§ Availability` · Skills: `transactions-attachments`, `query-sync`
+`§ Transactions and Sync`, `§ Separate collections with JOIN`, `§ Availability` · Skills: `transactions-attachments`, `query-sync`
 
 ## When a Question Does Not Apply
 

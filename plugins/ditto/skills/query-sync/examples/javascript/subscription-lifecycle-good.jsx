@@ -1,4 +1,4 @@
-// Recommended subscription patterns for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Recommended subscription patterns for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // Rules:
 // - Subscriptions decide what syncs to this device; observers and execute()

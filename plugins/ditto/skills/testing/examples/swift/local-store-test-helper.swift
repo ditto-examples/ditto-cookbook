@@ -1,10 +1,10 @@
-// Ditto SDK: 5.2.0 (Swift, DittoSwift 5.2.0, Swift Testing)
+// Ditto SDK: 5.3.1 (Swift, DittoSwift 5.3.1, Swift Testing)
 //
 // A local-store test helper and a first test. Put it in a test target that
 // depends on DittoSwift, and run it with `swift test` or `xcodebuild test`.
 // withTestDitto opens a small-peers-only instance in a new temporary directory,
 // never starts sync, passes the instance to the test, and afterwards releases
-// it (which shuts it down: DittoSwift 5.2.0 has no close()) and deletes the
+// it (which shuts it down: DittoSwift 5.3.1 has no close()) and deletes the
 // directory, also when the test throws. Do not keep a reference to the Ditto
 // passed to body after it returns.
 //
@@ -33,7 +33,7 @@ func withTestDitto<T>(
         databaseID: "00000000-0000-4000-8000-000000000001",
         connect: .smallPeersOnly(),
         persistenceDirectory: directory,
-        // The same parameters as the app's DittoConfig (SDK 5.2+).
+        // The same parameters as the app's DittoConfig.
         systemParameters: systemParameters
     ))
     func shutDown() {

@@ -1,4 +1,4 @@
-// Recommended store observer patterns for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Recommended store observer patterns for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // For screen state, use store.observe(...): it returns a cold Flow, and each
 // collection is one observer that ends when the collecting coroutine is
@@ -7,7 +7,7 @@
 // values inside the transform: the result is closed when the transform returns.
 //
 // With the default scope of DittoFactory.create, Ditto calls handlers and
-// transforms on the main thread (Note (SDK 5.1.0 and 5.2.0)).
+// transforms on the main thread (Note (SDK 5.3.1)).
 //
 // Observers read the local store only. Pair them with a long-lived
 // subscription (see subscription-lifecycle-good.kt).
@@ -86,7 +86,7 @@ data class OrderWithCustomer(val orderId: String, val total: Double, val custome
 
 /**
  * ✅ GOOD: An observer owned by a non-UI controller that the owner closes. The
- * observed JOIN (SDK 5.1+) fires when either collection changes. Project the
+ * observed JOIN fires when either collection changes. Project the
  * keys of each row (o._id AS orderId): joined rows carry no _id of their own.
  * Subscribe to both collections separately.
  */

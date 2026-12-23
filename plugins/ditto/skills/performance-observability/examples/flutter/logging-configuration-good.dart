@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (ditto_live 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (ditto_live 5.3.1)
 // Platform: Flutter
 // Last Updated: 2026-10-30
 //
@@ -12,13 +12,13 @@
 // - § Forwarding logs to your own pipeline
 // - § On-disk logs and exporting them
 // - § System Virtual Collections
-// - § Long-running requests (SDK 5.1+)
+// - § Long-running requests
 // - § Applying parameters at startup
-// - § Support bundles (SDK 5.2+)
+// - § Support bundles
 //
 // Facts:
 // - Every DittoLogger member throws "Ditto not initialized" until the SDK is
-//   initialized. Ditto.open initializes it implicitly (SDK 5.1+); call await Ditto.init()
+//   initialized. Ditto.open initializes it implicitly; call await Ditto.init()
 //   to configure logging BEFORE opening, so startup is logged with your settings.
 // - LogLevel values: error, warning, info, debug, verbose. Defaults:
 //   isEnabled = true, minimumLogLevel = LogLevel.info, customLogCallback = null.
@@ -32,10 +32,10 @@
 // 2. ✅ Forwarding warnings and errors, re-installed before every open
 // 3. ✅ Exporting on-disk logs for a "Send diagnostics" action
 // 4. ✅ Temporary verbose logging for a targeted investigation
-// 5. ✅ System parameters passed in DittoConfig on every open (SDK 5.2+),
-//    here the slow-request warning (SDK 5.1+)
+// 5. ✅ System parameters passed in DittoConfig on every open,
+//    here the slow-request warning
 // 6. ✅ On-demand diagnostics snapshot from system: virtual collections
-// 7. ✅ Support bundle created on the device (SDK 5.2+)
+// 7. ✅ Support bundle created on the device
 //
 // ============================================================================
 
@@ -164,14 +164,11 @@ Future<T> withVerboseLogging<T>(Future<T> Function() investigate) async {
 // ============================================================================
 
 /// ✅ GOOD: This app's system parameters, passed in DittoConfig.systemParameters
-/// on every open (SDK 5.2+). System parameters are not persisted; Ditto applies
+/// on every open. System parameters are not persisted; Ditto applies
 /// these before it starts, and a misspelled name or a wrong type makes
-/// Ditto.open() fail. On SDK 5.1, run ALTER SYSTEM after every Ditto.open()
-/// and before ditto.sync.start() instead. Use ALTER SYSTEM on 5.2 only to
-/// change a value while the app runs, for example during a support session.
+/// Ditto.open() fail. Use ALTER SYSTEM only to change a value while the app runs, for example during a support session.
 const appSystemParameters = <String, Object>{
-  // Default is 60 seconds; a lower threshold surfaces slow queries early
-  // (SDK 5.1+).
+  // Default is 60 seconds; a lower threshold surfaces slow queries early.
   if (!kReleaseMode) 'DQL_SLOW_REQUEST_WARN_SECONDS': 10,
 };
 
@@ -212,9 +209,8 @@ Future<Map<String, Object?>> diagnosticsSnapshot(Ditto ditto) async {
   final activeRequests = await ditto.store.execute(
     'SELECT _id, text, state, times FROM system:active_requests',
   );
-  // Documents that stopped syncing on this device (SDK 5.2+), for example
-  // because a change would have pushed them over the hard size limit. On SDK
-  // 5.1 this query fails with "Unsupported feature", so leave it out there.
+  // Documents that stopped syncing on this device, for example
+  // because a change would have pushed them over the hard size limit.
   final syncDegradations = await ditto.store.execute(
     'SELECT * FROM system:sync_degradations',
   );
@@ -230,7 +226,7 @@ Future<Map<String, Object?>> diagnosticsSnapshot(Ditto ditto) async {
 }
 
 // ============================================================================
-// PATTERN 7: Support bundle (SDK 5.2+)
+// PATTERN 7: Support bundle
 // ============================================================================
 
 /// ✅ GOOD: Create a support bundle (on-disk logs, effective configuration,

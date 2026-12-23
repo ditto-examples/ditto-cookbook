@@ -1,4 +1,4 @@
-// Diffing observer results with DittoDiffer in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0).
+// Diffing observer results with DittoDiffer in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1).
 //
 // An observer delivers the complete result every time. DittoDiffer compares
 // successive results by _id and returns a DittoDiff:

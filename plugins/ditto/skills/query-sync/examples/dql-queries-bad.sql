@@ -1,4 +1,4 @@
--- DQL read anti-patterns for Ditto SDK 5.2.0 (every SDK).
+-- DQL read anti-patterns for Ditto SDK 5.3.1 (every SDK).
 --
 -- Every statement below runs, but returns wrong results, is unsafe, or wastes
 -- resources. The corrected versions are in dql-queries-good.sql.
@@ -32,8 +32,8 @@ SELECT * FROM orders WHERE customerId = 'x' OR '1' = '1'
 -- Arguments: {"statuses": ["open", "pending"]}
 SELECT * FROM orders WHERE status IN (:statuses)
 
--- ❌ BAD: ANY ... SATISFIES over a parameter in WHERE returns no rows in
--- SDK 5.1.0 and 5.2.0. Use status IN :statuses.
+-- ❌ BAD: ANY ... SATISFIES for plain membership returns the right rows, but
+-- is harder to read than status IN :statuses, which can also use an index.
 -- Arguments: {"statuses": ["open", "pending"]}
 SELECT * FROM orders WHERE ANY s IN :statuses SATISFIES s = status END -- lint-ignore
 

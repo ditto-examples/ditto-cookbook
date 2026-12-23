@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Transaction patterns
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Transaction patterns
 //
 // Guide: § Transactions
 //
@@ -8,7 +8,7 @@
 // 3. ✅ Read-only transaction for a consistent snapshot
 // 4. ✅ I/O before the transaction, short transaction afterwards
 // 5. ✅ Handling a failed statement deliberately
-// 6. ✅ Tracking in-flight transactions so ditto.close() can wait for them
+// 6. ✅ Tracking transactions and awaiting them before ditto.close()
 
 import 'package:ditto_live/ditto_live.dart';
 import 'package:flutter/foundation.dart';
@@ -207,8 +207,9 @@ Future<bool> reserveItem(Ditto ditto, String itemId, String auditId) async {
 // PATTERN 6: Wait for in-flight transactions before closing
 // ============================================================================
 
-/// ✅ GOOD: `ditto.close()` does not wait for in-flight transactions, so
-/// track them and await them before closing.
+/// ✅ GOOD: `ditto.close()` waits for a transaction that is already open, but
+/// calls made after it has started fail. Track transactions and await them
+/// before closing, so that all of them complete.
 class TransactionTracker {
   final _pending = <Future<Object?>>{};
 

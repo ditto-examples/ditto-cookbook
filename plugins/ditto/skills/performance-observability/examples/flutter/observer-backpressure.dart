@@ -1,17 +1,17 @@
-// SDK Version: Ditto SDK 5.2.0 (ditto_live 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (ditto_live 5.3.1)
 // Platform: Flutter
 // Last Updated: 2026-10-30
 //
 // ============================================================================
-// Observer Backpressure in Flutter (SDK 5.1+, Experimental)
+// Observer Backpressure in Flutter (Experimental)
 // ============================================================================
 //
 // Guide sections (../../../guide/reference/best-practices/ and knowledge/):
-// - § Backpressure (SDK 5.1+)
+// - § Backpressure
 // - § Backpressure in Flutter
 // - § Choosing an observer API
 //
-// registerObserverV2 and registerObserverWithSignalNext (SDK 5.1+) are
+// registerObserverV2 and registerObserverWithSignalNext are
 // marked @experimental and may change in a future release. Both
 // return a StoreObserverV2. While your code is busy, Ditto holds back further
 // updates and later delivers the latest state, so intermediate results are
@@ -228,7 +228,7 @@ StoreObserverV2 fragileObserver(
 }
 
 /// ❌ BAD: onChange only. Results passed to onChange are also queued in the
-/// `changes` stream; with nothing listening, they are retained (SDK 5.1.0 and 5.2.0).
+/// `changes` stream; with nothing listening, they are retained.
 /// Consume `changes` and call observer.signalNext() instead (pattern 3).
 StoreObserverV2 callbackOnlySignalNext(
   Ditto ditto,

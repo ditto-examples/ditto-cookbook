@@ -20,11 +20,11 @@ class OrdersRepository {
     return result.items.map((item) => item.value).toList();
   }
 
-  Future<void> remove(List<String> ids) async {
-    await ditto.store.execute(
-      'DELETE FROM orders USE IDS LIST :ids',
-      arguments: {'ids': ids},
+  Future<List<Map<String, dynamic>>> notDeleted() async {
+    final result = await ditto.store.execute(
+      'SELECT * FROM orders WHERE isDeleted != true',
     );
+    return result.items.map((item) => item.value).toList();
   }
 
   StoreObserver watchCount(void Function(int) onCount) {

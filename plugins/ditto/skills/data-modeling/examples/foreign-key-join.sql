@@ -1,6 +1,6 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
--- Separate collections with foreign keys and JOIN (SDK 5.1+)
+-- Separate collections with foreign keys and JOIN
 --
 -- Use a separate collection when data is accessed independently, shared by
 -- many parents, unbounded, governed by different permissions, or written by
@@ -16,7 +16,7 @@
 --   `Joining to "..." disallowed without appropriate index support`.
 --
 -- Guide: § Relationships: Embedding, Separate Collections, and JOIN,
---   § Joining Collections (SDK 5.1+)
+--   § Joining Collections
 
 -- Documents:
 --   orders:     {"_id": "order-1", "storeId": "store-12", "status": "open"}

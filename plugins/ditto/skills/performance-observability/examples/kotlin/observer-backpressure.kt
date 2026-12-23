@@ -1,18 +1,18 @@
-// SDK Version: Ditto SDK 5.2.0 (com.ditto:ditto-kotlin 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (com.ditto:ditto-kotlin 5.3.1)
 // Platform: Kotlin (Android)
 // Last Updated: 2026-11-06
 //
 // Observer Backpressure in Kotlin
 //
 // Guide sections (../../../guide/reference/best-practices/ and knowledge/):
-// - § Backpressure (SDK 5.1+)
+// - § Backpressure
 // - § Backpressure in Kotlin
 // - § Choosing an observer API
 //
 // Every Kotlin observer waits for your code: registerObserver and collect
 // deliver the next result only after the suspending handler has returned, and
-// the changes in between are merged into the latest state. In testing with SDK
-// 5.1.0 and 5.2.0, a handler that suspended for 500 ms during 10 writes 50 ms
+// the changes in between are merged into the latest state. In testing, a
+// handler that suspended for 500 ms during 10 writes 50 ms
 // apart was called 3 times, one call at a time, and received the final value.
 // The Flow of observe() is one result ahead of a slow collector. There is no
 // signalNext().

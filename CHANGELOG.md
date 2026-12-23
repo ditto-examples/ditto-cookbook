@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Retarget the guide to Ditto SDK 5.3.1 and reorganize it around that release (guide 6.0, plugin 2.0.0, checklist 4.0). The pages describe 5.3.1 without marks such as "SDK 5.1+", and results that only earlier releases gave are gone. [Upgrading to SDK 5.3](knowledge/upgrading.md) holds what an app that upgrades or runs next to earlier releases needs: Changes in SDK 5.3, Features by Release, Issues Fixed Since Earlier Releases, Mixed Releases, and Rolling Back. The observations were made again on 5.3.1, on Node.js, macOS, the iOS simulator, and the Android emulator; those that need physical devices or that were not repeated keep the label of the releases on which they were made (see [How We Tested](knowledge/observations/how-we-tested.md)).
+- Describe what SDK 5.3 adds and changes, among it subscription priorities, encryption of the local store in JavaScript (Kotlin and Swift have it since 5.2), and, in Kotlin, an `execute` that no longer blocks the thread of its caller. Correct statements that no longer hold on 5.3.1, among them the times and sizes of the observation entries, `attachment.copyToPath()` in JavaScript, which now rejects when the file exists, and the growth of the write-ahead log.
+- Update the `ditto` plugin's Skills, their examples, and the `audit` scanner for SDK 5.3.1, and the POS example and its schema.
 - Move the Ditto Agent Skills from `.claude/skills/ditto/` to `plugins/ditto/skills/`. `.claude/skills/` now holds one symbolic link per Skill, which also fixes discovery: Claude Code only loads Skills one level below `.claude/skills/`.
 - Link the Skills to the best practices guide with absolute GitHub URLs so that the links work in installed copies of the plugin.
 - Rename the `ditto-data-modeling` Skill to `data-modeling` to match its directory and the other Skills.

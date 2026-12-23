@@ -1,4 +1,4 @@
-// Lazy attachment loading in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Lazy attachment loading in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Subscriptions sync documents with attachment tokens; the blobs are fetched
 // only when your code calls fetchAttachment. Fetch when the image is shown,

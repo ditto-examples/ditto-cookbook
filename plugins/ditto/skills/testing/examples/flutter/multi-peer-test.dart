@@ -1,4 +1,4 @@
-// Ditto SDK: 5.2.0 (Flutter package ditto_live), verified with ditto_live 5.2.0
+// Ditto SDK: 5.3.1 (Flutter package ditto_live), verified with ditto_live 5.3.1
 //
 // Several peers in one test process over TCP on 127.0.0.1, and a concurrent-edit test. Run with: flutter test integration_test/multipeer_test.dart -d macos --dart-define-from-file=license.json (license.json is not committed)
 //
@@ -20,10 +20,6 @@ import 'package:integration_test/integration_test.dart';
 /// Offline license token, passed with --dart-define (never commit it).
 const licenseToken = String.fromEnvironment('DITTO_LICENSE_TOKEN');
 
-/// The peers that the tests of this file opened. They close together after
-/// the last test (guide: § A local-store test helper in Flutter).
-final _peerStores = <(Ditto, Directory)>[];
-
 /// Opens [count] peers in this process that sync with each other over TCP on
 /// localhost only: peer 0 listens, the others connect to it. A device accepts
 /// at most 6 TCP connections by default, so keep [count] at 7 or below.
@@ -44,8 +40,10 @@ Future<List<Ditto>> openSyncedPeers(
         persistenceDirectory: directory.path,
       ),
     );
-    _peerStores.add((ditto, directory)); // closed by closeSyncedPeers()
-    addTearDown(ditto.sync.stop); // frees the port for the next test
+    addTearDown(() async {
+      await ditto.close(); // also frees the port for the next test
+      await directory.delete(recursive: true);
+    });
     ditto.setOfflineOnlyLicenseToken(licenseToken);
     ditto.updateTransportConfig((config) {
       config.setAllPeerToPeerEnabled(false); // no Bluetooth, LAN, or AWDL
@@ -64,7 +62,7 @@ Future<List<Ditto>> openSyncedPeers(
           ..port = 0;
       }
     });
-    // App setup after open, such as indexes. On SDK 5.2+, pass system
+    // App setup after open, such as indexes. Pass system
     // parameters in the DittoConfig above instead.
     await configure?.call(ditto);
     ditto.sync.start();
@@ -72,20 +70,6 @@ Future<List<Ditto>> openSyncedPeers(
   }
   await _waitUntil(() => peers.every(_isConnected));
   return peers;
-}
-
-/// Closes every peer that openSyncedPeers() opened. Register it once per file:
-/// tearDownAll(closeSyncedPeers).
-Future<void> closeSyncedPeers() async {
-  for (final (ditto, directory) in _peerStores) {
-    await ditto.close();
-    try {
-      await directory.delete(recursive: true);
-    } on FileSystemException {
-      // Best effort.
-    }
-  }
-  _peerStores.clear();
 }
 
 bool _isConnected(Ditto ditto) => ditto.presence.graph.remotePeers.isNotEmpty;
@@ -149,7 +133,6 @@ Future<List<Map<String, dynamic>>> waitForConvergence(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final skip = licenseToken.isEmpty ? 'Needs DITTO_LICENSE_TOKEN' : null;
-  tearDownAll(closeSyncedPeers);
 
   test('concurrent edits of different line items both survive', () async {
     final [tablet, phone] = await openSyncedPeers(2);

@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Attachments are immutable
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Attachments are immutable
 //
 // Guide: § Attachments Are Immutable
 //

@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Device-local, time-based retention on a Small Peer, plus tombstone TTL
 -- settings passed when Ditto opens.
@@ -12,10 +12,9 @@
 --   Implemented with a time-scoped subscription and EVICT of the complement.
 -- - Tombstone TTL (system parameter TOMBSTONE_TTL_HOURS, default 168 = 7 days):
 --   how long DELETE tombstones are kept before reaping. Pass it in the system
---   parameters of DittoConfig on every open (SDK 5.2+; on SDK 5.1, with ALTER
---   SYSTEM after every open and before sync starts). There is no SDK method
---   for it, it is not persisted, and it must never exceed the Ditto Server
---   tombstone TTL.
+--   parameters of DittoConfig on every open. There is no SDK
+--   method for it, it is not persisted, and it must never exceed the Ditto
+--   Server tombstone TTL.
 --
 -- The startup code, and the retention service that runs the steps below:
 -- "DittoConfig in <SDK>" on your SDK's page and retention-service in
@@ -28,9 +27,8 @@
 -- Example only: raise the tombstone TTL to 14 days because devices in this
 -- deployment may stay offline for up to two weeks. Keep it at or below the
 -- Ditto Server TTL; changes on the server side go through Ditto support.
--- SDK 5.2+: pass {"TOMBSTONE_TTL_HOURS": 336} in the system parameters of
--- DittoConfig on every open. SDK 5.1: run this after every open, before sync
--- starts:
+-- Pass {"TOMBSTONE_TTL_HOURS": 336} in the system parameters of DittoConfig on
+-- every open. To change it while the app runs:
 ALTER SYSTEM SET TOMBSTONE_TTL_HOURS = 336
 
 -- ============================================================================

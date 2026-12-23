@@ -1,4 +1,4 @@
-// State management anti-patterns with store observers in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// State management anti-patterns with store observers in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Anti-patterns: 1. one broad observer at the root, with the DittoQueryResult
 // kept in published state; 2. a dropped observer, and an observer never

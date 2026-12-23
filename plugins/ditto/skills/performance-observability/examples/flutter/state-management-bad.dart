@@ -1,4 +1,4 @@
-// SDK Version: Ditto SDK 5.2.0 (ditto_live 5.2.0)
+// SDK Version: Ditto SDK 5.3.1 (ditto_live 5.3.1)
 // Platform: Flutter
 // Last Updated: 2026-10-30
 //
@@ -90,7 +90,7 @@ class _OrdersDashboardBadState extends State<OrdersDashboardBad> {
 // ============================================================================
 
 /// ❌ BAD: onChange only, so every result is also queued in the unconsumed
-/// `changes` stream and retained (SDK 5.1.0 and 5.2.0). dispose() never cancels the
+/// `changes` stream and retained. dispose() never cancels the
 /// observer, so it keeps running after the widget is gone and setState is
 /// called on an unmounted State.
 class LeakyOrderList extends StatefulWidget {

@@ -5,11 +5,11 @@ description: "Ditto SDK transactions and attachments (Flutter, JavaScript, Kotli
 
 # Ditto Transactions and Attachments
 
-Atomic multi-statement writes with `ditto.store.transaction`, and binary files stored, synced, and displayed as attachments. Targets Ditto SDK 5.2.0 in every SDK; API examples are per SDK.
+Atomic multi-statement writes with `ditto.store.transaction`, and binary files stored, synced, and displayed as attachments. Targets Ditto SDK 5.3.1 in every SDK; API examples are per SDK.
 
 ## Before You Apply
 
-- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.2.0; for devices that still run 5.1.0, also apply `§ Known Issues in SDK 5.1.0`. **Note (SDK 5.1.0 and 5.2.0)** and **Note (SDK 5.1.0)** mark easy-to-miss behavior seen on those releases, with the safe pattern; **(SDK 5.1+)** / **(SDK 5.2+)** mark features introduced in that release.
+- Identify the project's SDK and version: Flutter (`ditto_live` in `pubspec.yaml` / `pubspec.lock`), JavaScript (`@dittolive/ditto` in `package.json`), Kotlin (`com.ditto:ditto-kotlin` in Gradle files), or Swift (`DittoSwift` in `Package.swift`, `Package.resolved`, or the Xcode project). These rules target SDK 5.3.1. For an older version, also apply `§ Issues Fixed Since Earlier Releases`, and check in `§ Features by Release` that it has the feature you use. **Note (SDK ...)** marks easy-to-miss behavior seen on that release, with the safe pattern.
 - For API calls, Grep the outline of that SDK's page, `${CLAUDE_SKILL_DIR}/../guide/reference/best-practices/platforms/<sdk>.md` (`flutter`, `javascript`, `kotlin`, `swift`), with `^#{1,3} ` and read only the section you need, not the whole page; sections are named `<Topic> in <SDK>`. API examples: `examples/<sdk>/`, with the same base names in every SDK.
 - `§ <Heading>` cites the full guide: Grep the heading as a fixed string in `best-practices/` and `knowledge/` under `${CLAUDE_SKILL_DIR}/../guide/reference/`, then read that section.
 - Report each finding at the severity of its item in `§ Anti-Pattern Checklist` (the checklist decides; Grep a phrase of the item there). The labels below rank the rules, not each item in them.
@@ -49,7 +49,7 @@ A transaction runs several DQL statements against the local store atomically. It
 
 ### 1. Use only the transaction's execute inside a transaction, and never nest (CRITICAL)
 
-Calling `ditto.store.execute` inside the callback throws a `DittoException` in Flutter; in JavaScript, Kotlin, and Swift, such a write never completed, without an error (in testing, 5.1.0 and 5.2.0). The rule is the same everywhere. Starting a read-write transaction inside another one deadlocks, because only one read-write transaction runs at a time; the SDKs do not detect it.
+Calling `ditto.store.execute` inside the callback throws a `DittoException` in Flutter; in JavaScript, Kotlin, and Swift, such a write never completed, without an error (in testing). The rule is the same everywhere. Starting a read-write transaction inside another one deadlocks, because only one read-write transaction runs at a time; the SDKs do not detect it.
 
 **✅ DO**: Run every read and write of the transaction through the transaction object passed to the callback, and await each statement before the callback returns.
 **❌ DON'T**:
@@ -84,9 +84,9 @@ UPDATE orders SET status = :status WHERE _id = :id
 
 `§ Transaction Rules`, `§ Using store.transaction` · Example: `transaction-good` in `examples/<sdk>/`; rollback values: [reference/sdk-apis.md](reference/sdk-apis.md#transactions-at-a-glance)
 
-### 3. Await pending transactions before closing (HIGH; CRITICAL in Flutter)
+### 3. Await pending transactions before closing (HIGH)
 
-In Flutter, `ditto.close()` does not wait for in-flight transactions, and closing while one is open, also a read-only one, stops the isolate (the UI stops responding). Track pending transactions (a set of their futures, removed when each completes) and await them, ignoring their errors, before closing. In JavaScript, `close()` waited for open transactions in testing, so a transaction that never ends keeps it from completing. Await your own pending work before closing in every SDK.
+In every SDK, closing (in Swift, releasing the last reference) waits for a transaction that is open, so one that never ends keeps it from completing. Calls made after it has started fail, and pending writes can fail although they are stored. Await your own pending work first: where several transactions can be under way, track them (a set of their futures, removed when each completes) and await them, ignoring their errors, before closing.
 
 `§ Resource Cleanup and Shutdown`, `§ Closing Ditto in Flutter` · Example: `transaction-good` in `examples/<sdk>/` (Flutter: `TransactionTracker`)
 
@@ -139,7 +139,7 @@ Subscriptions never download blobs; a token is not image data. Fetching every at
 | Completed | At most once | The attachment, whose bytes you then read |
 | Deleted | At most once (instead of Completed) | The attachment was deleted while being fetched |
 
-**Note (SDK 5.1.0 and 5.2.0)**: in our testing, a fetch that was waiting when its document was deleted stayed pending on 5.2.0 too, whose release notes say it now ends with Deleted; 5.2.0 ended only a fetch started after the document was deleted and the store opened again. A token that the device did not receive by sync (one the app passed to it) ends the fetch at once. Keep a stall timeout (rule 7).
+**Note (SDK 5.3.1)**: in our testing, a fetch that was waiting when its document was deleted stayed pending without an event; only a fetch started after the document was deleted and the store opened again ended with Deleted. A token that the device did not receive by sync (one the app passed to it) ends the fetch at once. Keep a stall timeout (rule 7).
 
 The fetcher's `stop()` cancels an in-flight fetch (not needed after completion); `ditto.store.attachmentFetchers` lists active fetchers. Kotlin's `fetchAttachment` suspends and returns the result instead; cancel its coroutine. Attachments already in the local blob store complete right away, typically without progress events. Flutter: `fetcher.attachment` never completes after `stop()`, and `AttachmentFetchEvent` is not sealed (add a `default` branch).
 
@@ -183,7 +183,7 @@ Atomicity is guaranteed on the device that commits. A peer whose subscriptions c
 
 An attachment can be fetched only while a peer that **holds the blob** is reachable. A blob exists on a device only if that device created or fetched it; Ditto Server can hold a token without the blob ([details](reference/sync-and-storage.md#multi-hop-blob-availability)). An interrupted transfer resumes from where it stopped. If a blob must be widely available, make sure a well-connected device or Ditto Server fetches it.
 
-**Note (SDK 5.1.0 and 5.2.0)**: In testing, a blob did not pass through a relay device until the relay had fetched it itself, even though the relay subscribed to the documents; the waiting fetch emitted no events. Do not depend on a particular relay behavior for blobs across hops ([multi-hop test](reference/sync-and-storage.md#multi-hop-blob-availability)).
+**Note (SDK 5.3.1)**: In testing, a blob did not pass through a relay device until the relay had fetched it itself, even though the relay subscribed to the documents; the waiting fetch emitted no events. Do not depend on a particular relay behavior for blobs across hops ([multi-hop test](reference/sync-and-storage.md#multi-hop-blob-availability)).
 
 **✅ DO**:
 - Show a placeholder with metadata while the blob is unavailable

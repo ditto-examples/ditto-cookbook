@@ -1,4 +1,4 @@
-// Store observer performance in Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Store observer performance in Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Patterns: 1. the recommended pattern (a model owns the observer and cancels
 // it); 2. a .task with an AsyncStream; 3. a fast handler with the heavy work on

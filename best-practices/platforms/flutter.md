@@ -1,12 +1,12 @@
 # Ditto on Flutter
 
-This page shows how to apply the guide with the Flutter SDK, `ditto_live` 5.2.0: the API calls, the Flutter patterns for widgets and app lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [JavaScript](javascript.md), [Kotlin](kotlin.md), and [Swift](swift.md).
+This page shows how to apply the guide with the Flutter SDK, `ditto_live` 5.3.1: the API calls, the Flutter patterns for widgets and app lifecycle, and the behavior that is specific to this SDK. The rules themselves, the DQL, and the reasons are on the topic pages of the guide, which apply to every SDK; each section below links to them. The same sections exist for [JavaScript](javascript.md), [Kotlin](kotlin.md), and [Swift](swift.md).
 
 Every example imports the SDK with `import 'package:ditto_live/ditto_live.dart';`. Placeholders such as `'YOUR_DATABASE_ID'`, `fetchAuthToken()`, and `showError()` stand for values and code from your own app.
 
 ## Installing the Flutter SDK
 
-`ditto_live` 5.2.0 has the following requirements:
+`ditto_live` 5.3.1 has the following requirements:
 
 | Item | Requirement |
 |---|---|
@@ -15,9 +15,9 @@ Every example imports the SDK with `import 'package:ditto_live/ditto_live.dart';
 | iOS | 15 or later |
 | macOS | 12 or later |
 | Apple architectures | arm64 only (Intel Macs and x86_64 simulators are not supported) |
-| Apple dependency manager | CocoaPods (the Flutter plugin does not support Swift Package Manager) |
+| Apple dependency manager | Swift Package Manager or CocoaPods |
 | Android | `minSdk` 24 (Android 7.0) or later, set explicitly in your app's Gradle file |
-| Kotlin Gradle plugin | 2.0 or later |
+| Kotlin Gradle plugin | 2.0 or later; the installation guide of the release documents Android Gradle Plugin 8.13.2 with Gradle 8.13 for apps that use Flutter's older templates |
 | Windows / Linux | Windows 10 or later (x64); Linux x64 and AArch64 |
 | Web | Supported with limitations (see below) |
 
@@ -25,7 +25,7 @@ Pin the SDK version in `pubspec.yaml` so every developer and CI build uses the s
 
 ```yaml
 dependencies:
-  ditto_live: 5.2.0   # or ^5.2.0 to accept compatible 5.x updates
+  ditto_live: 5.3.1   # or ^5.3.1 to accept compatible 5.x updates
 ```
 
 **Platform setup**: Peer-to-peer sync needs platform permissions and configuration, such as Bluetooth and local network usage descriptions in `Info.plist` on iOS and macOS, and Bluetooth, Wi-Fi, and nearby-device permissions in `AndroidManifest.xml` on Android. Follow the [Flutter install guide](https://docs.ditto.live/sdk/latest/install-guides/flutter) for the current list, and request runtime permissions (for example with the `permission_handler` package) before starting sync.
@@ -39,7 +39,7 @@ dependencies:
 
 ## Opening Ditto in Flutter
 
-- `await Ditto.open(config)` is the standard way to create an instance. It initializes the SDK automatically (SDK 5.1+), so you do not need to call `Ditto.init()` first.
+- `await Ditto.open(config)` is the standard way to create an instance. It initializes the SDK automatically, so you do not need to call `Ditto.init()` first.
 - Call `await Ditto.init()` yourself only when you need the SDK before opening an instance:
   - before `Ditto.openSync(config)` (the synchronous variant cannot initialize the SDK itself),
   - before using `DittoLogger` or `Ditto.defaultRootDirectory` (they throw `DittoError` with "Ditto not initialized" otherwise),
@@ -67,21 +67,21 @@ Future<Ditto> openWithoutAwaitingOpen() async {
 | `databaseID` | `String?` | All-zero UUID | |
 | `connect` | `DittoConfigConnect` | `DittoConfigConnectSmallPeersOnly()` | `DittoConfigConnectServer(url: ...)` or `DittoConfigConnectSmallPeersOnly(privateKey: ...)` |
 | `persistenceDirectory` | `String?` | `null` | `null` uses `ditto-<databaseID>` inside `Ditto.defaultRootDirectory`. A relative path is resolved against the application support directory (`getApplicationSupportDirectory()`). |
-| `systemParameters` (SDK 5.2+) | `Map<String, Object>` | `{}` | An unknown name or a wrong type makes `Ditto.open()` fail with a `DittoException`, and a value that Dart cannot represent, such as a `DateTime`, with an `ArgumentError` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
+| `systemParameters` | `Map<String, Object>` | `{}` | An unknown name or a wrong type makes `Ditto.open()` fail with a `DittoException`, and a value that Dart cannot represent, such as a `DateTime`, with an `ArgumentError` (in our testing; see [System parameters passed in DittoConfig take effect when Ditto.open returns](../../knowledge/observations/configuration-and-diagnostics.md#system-parameters-passed-in-dittoconfig-take-effect-when-dittoopen-returns)) |
 
 The Flutter SDK has no encryption at rest (see [Data at Rest](../security.md#data-at-rest)).
 
-**Default location (SDK 5.2+)**: `Ditto.defaultRootDirectory` now resolves to the application support directory instead of the documents directory. The release notes describe the move for desktop platforms; in our testing it applied on Android and iOS as well (see [In Flutter 5.2.0, a relative persistenceDirectory resolves under application support, and 5.1.0 data stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-520-a-relative-persistencedirectory-resolves-under-application-support-and-510-data-stays-behind)). With `persistenceDirectory: null`, Ditto still finds a database in the previous default location after the upgrade and opens it there. That fallback applies only to `null`.
+**Default location**: `Ditto.defaultRootDirectory` resolves to the application support directory (up to SDK 5.1: the documents directory), in our testing on every platform (see [In Flutter, a relative persistenceDirectory resolves under application support, and data of SDK 5.1 stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-a-relative-persistencedirectory-resolves-under-application-support-and-data-of-sdk-51-stays-behind)). With `persistenceDirectory: null`, Ditto still finds a database in the previous default location after the upgrade and opens it there. That fallback applies only to `null`.
 
-**Note (SDK 5.2.0):** a relative `persistenceDirectory` now resolves under the application support directory too, and Ditto does not look for it in the documents directory, where 5.1 put it. In our testing on Android and iOS, an app that had written to `'lab-rel'` opened an empty store after the upgrade, while its data stayed in the documents directory (see [In Flutter 5.2.0, a relative persistenceDirectory resolves under application support, and 5.1.0 data stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-520-a-relative-persistencedirectory-resolves-under-application-support-and-510-data-stays-behind)). If your app passes a relative path, pass the absolute path of the 5.1 location before you release 5.2 (the example uses `path_provider`; add it to `pubspec.yaml` if your app does not depend on it yet):
+**Note (SDK 5.3.1):** a relative `persistenceDirectory` resolves under the application support directory too, and Ditto does not look for it in the documents directory, where SDK 5.1 and earlier put it. In our testing on Android and iOS, an app that had written to `'lab-rel'` opened an empty store after the upgrade, while its data stayed in the documents directory (see [In Flutter, a relative persistenceDirectory resolves under application support, and data of SDK 5.1 stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-a-relative-persistencedirectory-resolves-under-application-support-and-data-of-sdk-51-stays-behind)). If your app passes a relative path, pass the absolute path of the earlier location when you upgrade from SDK 5.1 or earlier (the example uses `path_provider`; add it to `pubspec.yaml` if your app does not depend on it yet):
 
 ```dart
 import 'package:ditto_live/ditto_live.dart';
 import 'package:path_provider/path_provider.dart';
 
 // ✅ GOOD (an app that passed persistenceDirectory: 'my-store' on SDK 5.1):
-// keep the store where 5.1 resolved the relative path. SDK 5.2 would resolve
-// 'my-store' under the application support directory and open an empty store.
+// keep the store where 5.1 resolved the relative path. Later releases resolve
+// 'my-store' under the application support directory and would open an empty store.
 Future<Ditto> openKeepingTheStoreOf51() async {
   final documents = await getApplicationDocumentsDirectory();
   return Ditto.open(DittoConfig(
@@ -144,7 +144,7 @@ Future<Ditto> openWithSystemParameters({
 Pass sync scopes the same way, so that they are in effect before sync starts (see [Sync Scopes](../sync-and-subscriptions.md#sync-scopes)):
 
 ```dart
-// ✅ GOOD: Pass sync scopes in the configuration on every open (SDK 5.2+),
+// ✅ GOOD: Pass sync scopes in the configuration on every open,
 // so that they are in effect before sync starts.
 const scopedConfig = DittoConfig(
   databaseID: 'YOUR_DATABASE_ID',
@@ -202,7 +202,7 @@ class DittoProvider {
 
 ```dart
 // ❌ BAD: Every call opens the same directory again. While the first instance
-// is still open, the second open fails (SDK 5.2.0) or never completes (5.1.0).
+// is still open, the second open fails.
 Future<List<Map<String, dynamic>>> loadOrders() async {
   final ditto = await Ditto.open(const DittoConfig(databaseID: 'YOUR_DATABASE_ID'));
   final result = await ditto.store.execute('SELECT * FROM orders');
@@ -210,9 +210,9 @@ Future<List<Map<String, dynamic>>> loadOrders() async {
 }
 ```
 
-> **Note (SDK 5.1.0):** Calling `Ditto.open()` on a persistence directory that is already open may never complete instead of throwing. In our testing it did not complete within 20 seconds on 5.1.0, while on 5.2.0 it failed after about a second with a `DittoException` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory. ...`), and `Ditto.openSync()` failed in the same way on both releases (see [In Flutter, opening an open directory again fails within a second on SDK 5.2.0 and never completes on 5.1.0](../../knowledge/observations/flutter-sdk.md#in-flutter-opening-an-open-directory-again-fails-within-a-second-on-sdk-520-and-never-completes-on-510)). Instead of opening the directory again, share the existing instance.
+> **Note (SDK 5.3.1):** Calling `Ditto.open()` or `Ditto.openSync()` on a persistence directory that is already open fails after about a second with a `DittoException` (`File already locked, ... Multiple Ditto instances cannot run at the same time within the same working directory. ...`; see [In Flutter, opening an open directory again fails after about a second](../../knowledge/observations/flutter-sdk.md#in-flutter-opening-an-open-directory-again-fails-after-about-a-second)). Instead of opening the directory again, share the existing instance.
 
-**Hot restart**: in debug builds, use a randomized `persistenceDirectory` to avoid lock conflicts after a Flutter hot restart, as described in the [Flutter install guide](https://docs.ditto.live/sdk/latest/install-guides/flutter). Each hot restart then starts with an empty local store. Keep a fixed directory in release builds. Hot reload works normally.
+**Hot restart**: in debug builds, the SDK no longer crashes when callbacks arrive after a hot restart, but the previous instance may still hold the store. Use a randomized `persistenceDirectory` to avoid lock conflicts after a Flutter hot restart, as described in the [Flutter install guide](https://docs.ditto.live/sdk/latest/install-guides/flutter). Each hot restart then starts with an empty local store. Keep a fixed directory in release builds. Hot reload works normally.
 
 ### App startup in Flutter
 
@@ -244,7 +244,7 @@ class DittoService {
 
     // 3. Open the single shared instance. System parameters are not
     //    persisted, so pass them on every open; Ditto applies them before
-    //    it starts (SDK 5.2+).
+    //    it starts.
     final ditto = await Ditto.open(
       DittoConfig(
         databaseID: 'YOUR_DATABASE_ID',
@@ -257,8 +257,7 @@ class DittoService {
     );
 
     // If a later step fails, close the instance before rethrowing: opening
-    // the same directory again while it is still open fails (SDK 5.2.0) or
-    // never completes (SDK 5.1.0).
+    // the same directory again while it is still open fails.
     try {
       // 4. Server connections require an expiration handler before sync.start().
       await ditto.auth.setExpirationHandler((ditto, timeUntilExpiration) async {
@@ -340,7 +339,7 @@ Future<void> ensureIndexes(Ditto ditto) async {
 
 ## Authentication in Flutter
 
-Register the handler with `await ditto.auth.setExpirationHandler(...)`. Its `timeUntilExpiration` is a `Duration`; `Duration.zero` means "not authenticated yet" or "already expired". `ditto.auth.login(token: ..., provider: ...)` returns an `AuthResponse`. **It does not throw when your authentication webhook rejects the token or the server is unreachable**: check `response.exception` (non-null on failure). It can still throw for other reasons, such as `DittoClosedException` after `ditto.close()`. `response.clientInfo` contains the optional `clientInfo` JSON returned by your webhook. The handler's return type is `void`, so an exception thrown from it becomes an unhandled asynchronous error. The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
+Register the handler with `await ditto.auth.setExpirationHandler(...)`. Its `timeUntilExpiration` is a `Duration`; `Duration.zero` means "not authenticated yet" or "already expired". `ditto.auth.login(token: ..., provider: ...)` returns an `AuthResponse`. **It does not throw when your authentication webhook rejects the token or the server is unreachable**: check `response.exception` (non-null on failure), a `DittoAuthenticationLoginException` whose `failureCode` tells rejected credentials from failures that are worth retrying, and whose `clientInfoJson` holds the webhook's optional `clientInfo`. It can still throw for other reasons, such as `DittoClosedException` after `ditto.close()`. `response.clientInfo` contains the optional `clientInfo` JSON returned by your webhook. The handler's return type is `void`, so an exception thrown from it becomes an unhandled asynchronous error. The rules are in [Authentication](../setup-and-lifecycle.md#authentication).
 
 ```dart
 // ✅ GOOD: Production login with error reporting and no throwing.
@@ -399,7 +398,7 @@ Future<void> configureAuthenticationBadly(Ditto ditto) async {
 }
 ```
 
-**Logging out**: `await ditto.auth.logout()` clears the credentials and stops sync; `ditto.auth.status` exposes `isAuthenticated` and `userID`. To remove local data as part of logging out, pass a `cleanup` callback (SDK 5.2+): `await ditto.auth.logout(cleanup: (ditto) async { ... })`.
+**Logging out**: `await ditto.auth.logout()` clears the credentials and stops sync; `ditto.auth.status` exposes `isAuthenticated` and `userID`. To remove local data as part of logging out, pass a `cleanup` callback: `await ditto.auth.logout(cleanup: (ditto) async { ... })`.
 
 ### Switching users in Flutter
 
@@ -508,25 +507,25 @@ class SyncLifecycle with WidgetsBindingObserver {
 |---|---|---|
 | `Ditto` | `await ditto.close()` | Releases everything below as well |
 | `StoreObserver` | `observer.cancel()` | Cancelling a `StreamSubscription` on `changes` does not cancel the observer |
-| `StoreObserverV2` (Experimental) (SDK 5.1+) | `observer.cancel()` | Cancelling the `StreamSubscription` on `changes`, or leaving an `await for` loop over it, also cancels the observer |
+| `StoreObserverV2` (Experimental) | `observer.cancel()` | Cancelling the `StreamSubscription` on `changes`, or leaving an `await for` loop over it, also cancels the observer |
 | `SyncSubscription` | `subscription.cancel()` | Required to stop syncing the data it matched |
 | `PresenceObserver` | `observer.stop()` | |
 | `TransportConditionsObserver` | `observer.stop()` | Also released by `close()` |
 | `AttachmentFetcher` | `fetcher.stop()` | Only needed to cancel a fetch in progress |
 | Connection request handler | `ditto.presence.connectionRequestHandler = null` | |
 
-To find what is still registered, `ditto.store.observers` (SDK 5.2+) returns the `StoreObserver`s registered with `registerObserver` that have not been cancelled (observers from `registerObserverV2` and `registerObserverWithSignalNext` are not included), and `ditto.store.attachmentFetchers` returns the active fetchers.
+To find what is still registered, `ditto.store.observers` returns the `StoreObserver`s registered with `registerObserver` that have not been cancelled (observers from `registerObserverV2` and `registerObserverWithSignalNext` are not included), and `ditto.store.attachmentFetchers` returns the active fetchers.
 
 `ditto.close()` in Flutter:
 - **Idempotent**: calling it twice is safe. Use `ditto.isClosed` to check.
 - **After closing**, observers and subscriptions report `isCancelled == true`, `cancel()` and `stop()` do nothing, and every other API call throws `DittoClosedException`: `execute` and `transaction` return a `Future` that fails with it, and the other calls throw it synchronously (see [In Flutter, calls after close() throw DittoClosedException](../../knowledge/observations/flutter-sdk.md#in-flutter-calls-after-close-throw-dittoclosedexception)).
-- **Does not wait** for your pending work. Await your own writes and transactions before closing, as `TransactionTracker` in [Transactions in Flutter](#transactions-in-flutter) does for transactions.
+- **Fails your pending writes**, also ones that it stores (see the note below). It waits for open transactions. Await your own writes and transactions before closing, as `TransactionTracker` in [Transactions in Flutter](#transactions-in-flutter) does for transactions.
 - **Resets `DittoLogger.customLogCallback`** to `null` for the whole process. If you reopen Ditto, set it again after `Ditto.init()` and before `Ditto.open()` (see [Logging in Flutter](#logging-in-flutter)).
 - **Does not close the `changes` stream of a `StoreObserver` or `StoreObserverV2`**: an `await for` loop over it does not end when Ditto closes, and `cancel()` does nothing once Ditto is closed. Cancel observers and your `StreamSubscription`s (or break out of the loop) before closing.
 
-> **Note (SDK 5.1.0 and 5.2.0):** Do not call `close()` while a transaction is open. In our testing, `close()` during a transaction that awaited a one-second delay stopped the isolate: neither the transaction nor a one-second timer ever ran again, on macOS and on iOS, and also with a read-only transaction. In an app, this is the UI isolate, so the app stops responding (see [In Flutter, close() while a transaction is open stops the app's isolate](../../knowledge/observations/flutter-sdk.md#in-flutter-close-while-a-transaction-is-open-stops-the-apps-isolate)).
+`close()` lets open transactions finish: in our testing, it completed only after a transaction that awaited a one-second delay had written and committed, and the isolate kept running meanwhile, also with a read-only transaction (see [In Flutter, close() waits for an open transaction](../../knowledge/observations/flutter-sdk.md#in-flutter-close-waits-for-an-open-transaction)). A transaction that never ends would keep `close()` from completing, so let your transactions end first.
 
-> **Note (SDK 5.1.0 and 5.2.0):** A write that is still pending when `close()` is called can be stored although its `Future` fails. In our testing, 200 writes that were not awaited all failed with `StateError: Bad state: Ditto closed before execute() completed`, and all 200 were in the store when it was opened again; writes started after `close()` was called failed with `DittoClosedException` and were not stored (see [In Flutter, close() fails pending execute calls, also writes that it stores](../../knowledge/observations/flutter-sdk.md#in-flutter-close-fails-pending-execute-calls-also-writes-that-it-stores)). Await every write before closing, and do not retry a write that failed this way without first checking whether it was stored.
+> **Note (SDK 5.3.1):** A write that is still pending when `close()` is called can be stored although its `Future` fails. In our testing, 200 writes that were not awaited all failed with `StateError: Bad state: Ditto closed before execute() completed`, and all 200 were in the store when it was opened again; writes started after `close()` was called failed with `DittoClosedException` and were not stored (see [In Flutter, close() fails pending execute calls, also writes that it stores](../../knowledge/observations/flutter-sdk.md#in-flutter-close-fails-pending-execute-calls-also-writes-that-it-stores)). Await every write before closing, and do not retry a write that failed this way without first checking whether it was stored.
 
 Before you close Ditto at a point where data must reach another device, wait with a timeout until Ditto Server has confirmed the last write (see [Resource Cleanup and Shutdown](../setup-and-lifecycle.md#resource-cleanup-and-shutdown)):
 
@@ -721,7 +720,7 @@ Future<int> evictInBatches(Ditto ditto, String cutoff) async {
 }
 ```
 
-**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE (SDK 5.1+)](../indexing-and-performance.md#advise-sdk-51) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
+**Development helpers for `ADVISE` and `PROFILE`**: `ADVISE` returns one row whose `advice` map holds `suggestedIndexes` (or an `outcome` when there is nothing to suggest), and `PROFILE` appends a row with the key `~request_profile` after the normal results (see [ADVISE](../indexing-and-performance.md#advise) and [Measuring with PROFILE](../indexing-and-performance.md#measuring-with-profile)). Use these helpers during development only.
 
 ```dart
 // ✅ GOOD (development only): print index suggestions for a query.
@@ -819,7 +818,7 @@ Future<void> saveExportPath(Ditto ditto) async {
 }
 ```
 
-The SDK encodes arguments as CBOR and decodes `item.value` from JSON, so other Dart values are converted on the way in, and some come back as a different type. In our testing on SDK 5.1.0 and 5.2.0 (see [In Flutter, Dart values change type between writing and reading](../../knowledge/observations/flutter-sdk.md#in-flutter-dart-values-change-type-between-writing-and-reading)):
+The SDK encodes arguments as CBOR and decodes `item.value` from JSON, so other Dart values are converted on the way in, and some come back as a different type. In our testing (see [In Flutter, Dart values change type between writing and reading](../../knowledge/observations/flutter-sdk.md#in-flutter-dart-values-change-type-between-writing-and-reading)):
 
 | Dart value | Stored as | Read back from `item.value` |
 |---|---|---|
@@ -879,7 +878,7 @@ Uint8List signatureOf(Map<String, dynamic> reading) =>
 | `mutatedDocumentIDs()` | `List<dynamic>` | IDs of documents changed by a write. A method that builds a new list on every call; call it once and keep the list. |
 | `commitID` | `int?` | ID of the local commit for a mutating statement; `null` for reads. |
 
-Each pass over `items` creates new `QueryResultItem` wrappers, so `result.items.first.value` evaluated twice decodes the row twice and returns two different maps. Iterate `items` once. The map that `value` returns can be modified, but in our testing on SDK 5.1.0 and 5.2.0 a change stayed in that one item, never reached the store, and was not visible through a new item of the same result; results could still be read after `ditto.close()` (see [In Flutter, each read of result.items creates new items, and results stay readable after close](../../knowledge/observations/flutter-sdk.md#in-flutter-each-read-of-resultitems-creates-new-items-and-results-stay-readable-after-close)). `QueryResult` and `QueryResultItem` reference native memory that is released only when the Dart object is garbage-collected, so do not keep them in state, caches, or across observer callbacks.
+Each pass over `items` creates new `QueryResultItem` wrappers, so `result.items.first.value` evaluated twice decodes the row twice and returns two different maps. Iterate `items` once. The map that `value` returns can be modified, but in our testing a change stayed in that one item, never reached the store, and was not visible through a new item of the same result; results could still be read after `ditto.close()` (see [In Flutter, each read of result.items creates new items, and results stay readable after close](../../knowledge/observations/flutter-sdk.md#in-flutter-each-read-of-resultitems-creates-new-items-and-results-stay-readable-after-close)). `QueryResult` and `QueryResultItem` reference native memory that is released only when the Dart object is garbage-collected, so do not keep them in state, caches, or across observer callbacks.
 
 ```dart
 // Read: convert rows to plain Dart data right away
@@ -1176,13 +1175,32 @@ Future<List<SyncSubscription>> switchStore(
 
 `ditto.sync.subscriptions` returns the active subscriptions, as new objects that are equal (`==`) to the ones that `registerSubscription` returned. After `await ditto.close()`, every subscription reports `isCancelled == true`. A subscription registered without `arguments` reports `{}` as its `queryArguments`, because `registerSubscription` passes an empty map by default (see [In Flutter, the subscriptions and observers that registration returns report their arguments](../../knowledge/observations/flutter-sdk.md#in-flutter-the-subscriptions-and-observers-that-registration-returns-report-their-arguments)).
 
-Keep a reference to every subscription you register, and cancel it through that reference. A subscription does not end when your code drops it: in our testing on SDK 5.1.0 and 5.2.0, a `SyncSubscription` object that the garbage collector had reclaimed still synced, and only its element of `ditto.sync.subscriptions` could still cancel it (see [In Flutter, observers and subscriptions whose references were dropped keep running](../../knowledge/observations/flutter-sdk.md#in-flutter-observers-and-subscriptions-whose-references-were-dropped-keep-running)).
+Keep a reference to every subscription you register, and cancel it through that reference. A subscription does not end when your code drops it: in our testing, a `SyncSubscription` object that the garbage collector had reclaimed still synced, and only its element of `ditto.sync.subscriptions` could still cancel it (see [In Flutter, observers and subscriptions whose references were dropped keep running](../../knowledge/observations/flutter-sdk.md#in-flutter-observers-and-subscriptions-whose-references-were-dropped-keep-running)).
 
-> **Note (SDK 5.2.0):** A `SyncSubscription` object, or a `Transaction` object that `store.transaction` creates, that is garbage-collected after its instance was closed can stop the next `Ditto.open()` or `close()` in the same process, without an error. In our testing, a process that opened and closed one store per test, each using a subscription or a transaction, stopped in the second or third test in every run on 5.2.0, but not on 5.1.0, and not when the objects were kept in a list or when every store was closed only at the end (see [In Flutter 5.2.0, dropped subscription and transaction objects of a closed instance stop the next open or close](../../knowledge/observations/flutter-sdk.md#in-flutter-520-dropped-subscription-and-transaction-objects-of-a-closed-instance-stop-the-next-open-or-close)). Avoid closing and reopening Ditto in one process on 5.2.0. When you must, as when a user signs out and in, keep the `SyncSubscription` objects reachable, for example in a service that lives as long as the app, also after `close()`; for test suites, see [A local-store test helper in Flutter](#a-local-store-test-helper-in-flutter).
+> **Note (SDK 5.3.1):** Do not read `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from the elements of `ditto.sync.subscriptions`. For a subscription registered without arguments or with an empty map, reading any of them ended the app with a segmentation fault in our testing on macOS and on iOS, and threw an `OutOfMemoryError` on Android (see [In Flutter, reading the arguments of a listed subscription without arguments ends the app or throws](../../knowledge/observations/flutter-sdk.md#in-flutter-reading-the-arguments-of-a-listed-subscription-without-arguments-ends-the-app-or-throws)). Read only `queryString` and `isCancelled` there, and keep your own references (as `OrderSync` does) when you need the arguments; the object that `registerSubscription` returned reports them safely.
 
-> **Note (SDK 5.1.0 and 5.2.0):** Do not read `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from the elements of `ditto.sync.subscriptions`. For a subscription registered without arguments or with an empty map, reading any of them ended the app with a segmentation fault in our testing on macOS and on iOS, and threw an `OutOfMemoryError` on Android (see [In Flutter, reading the arguments of a listed subscription without arguments ends the app or throws](../../knowledge/observations/flutter-sdk.md#in-flutter-reading-the-arguments-of-a-listed-subscription-without-arguments-ends-the-app-or-throws)). Read only `queryString` and `isCancelled` there, and keep your own references (as `OrderSync` does) when you need the arguments; the object that `registerSubscription` returned reports them safely.
+**Priority**: pass `options: SyncSubscriptionOptions(priority: ...)` with `high`, `normal` (the default), `low`, or `bulk` of `SyncSubscriptionPriority`. `subscription.priority` returns the priority that you requested. The rules are in [Subscription priority](../sync-and-subscriptions.md#subscription-priority).
 
-**Upload status**: one lightweight observer of `system:data_sync_info` per screen, which rebuilds only when the derived state changes, and the writes whose `commitID` it tracks (see [Monitoring Sync Status](../sync-and-subscriptions.md#monitoring-sync-status)). In our testing on SDK 5.1.0 and 5.2.0, reads of `system:data_sync_info` on a Flutter device connected to a peer in another process always completed, unlike the JavaScript SDK (see [In Flutter, reads of system:data_sync_info kept responding with a peer in another process](../../knowledge/observations/flutter-sdk.md#in-flutter-reads-of-systemdata_sync_info-kept-responding-with-a-peer-in-another-process)):
+```dart
+// ✅ GOOD: Orders come before the product images that nobody waits for.
+List<SyncSubscription> subscribeByUrgency(Ditto ditto, String storeId) => [
+      ditto.sync.registerSubscription(
+        'SELECT * FROM orders WHERE storeId = :storeId',
+        arguments: {'storeId': storeId},
+        options: const SyncSubscriptionOptions(
+          priority: SyncSubscriptionPriority.high,
+        ),
+      ),
+      ditto.sync.registerSubscription(
+        'SELECT * FROM productImages',
+        options: const SyncSubscriptionOptions(
+          priority: SyncSubscriptionPriority.bulk,
+        ),
+      ),
+    ];
+```
+
+**Upload status**: one lightweight observer of `system:data_sync_info` per screen, which rebuilds only when the derived state changes, and the writes whose `commitID` it tracks (see [Monitoring Sync Status](../sync-and-subscriptions.md#monitoring-sync-status)). In our testing, reads of `system:data_sync_info` on a Flutter device connected to a peer in another process always completed, unlike the JavaScript SDK (see [In Flutter, reads of system:data_sync_info kept responding with a peer in another process](../../knowledge/observations/flutter-sdk.md#in-flutter-reads-of-systemdata_sync_info-kept-responding-with-a-peer-in-another-process)):
 
 ```dart
 // ✅ GOOD: One lightweight observer that only rebuilds when the derived state changes.
@@ -1261,7 +1279,7 @@ Future<int?> saveSettings(Ditto ditto, Map<String, dynamic> settings) async {
 }
 ```
 
-**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN (SDK 5.1+)](../data-modeling.md#separate-collections-with-join-sdk-51)).
+**Subscriptions for a JOIN**: a feature-level service creates the index of the join key and subscribes to every collection that the join reads (see [Separate collections with JOIN](../data-modeling.md#separate-collections-with-join)).
 
 ```dart
 /// Keeps the three collections needed by the order screens in sync.
@@ -1465,10 +1483,10 @@ class _OrdersListState extends State<OrdersList> {
 - Listen to `changes` twice; it is a single-subscription stream.
 - Create an observer per list item; observe the list once and pass values down.
 
-> **Note (SDK 5.1.0 and 5.2.0):** When an observer is registered with `onChange`, every result is **also** queued in its `changes` stream. If nothing listens to `changes`, those queued results stay in memory for the lifetime of the observer, so memory use grows with every update. In our testing, 300 updates of a 200-document result left 301 results in the stream and grew the process by 100 to 129 MB, against 31 to 39 MB when the stream was consumed (see [In Flutter, an observer whose changes stream nobody consumes keeps every result in memory](../../knowledge/observations/flutter-sdk.md#in-flutter-an-observer-whose-changes-stream-nobody-consumes-keeps-every-result-in-memory)). The same applies to `registerObserverV2` and `registerObserverWithSignalNext`, which start observing as soon as they are registered, with or without `onChange`: listen to their `changes` stream right after registering them, never later. Use the pattern above (no `onChange`, consume `changes`). If you need `onChange`, also drain the stream, for example with `observer.changes.listen((_) {})`.
+> **Note (SDK 5.3.1):** When an observer is registered with `onChange`, every result is **also** queued in its `changes` stream. If nothing listens to `changes`, those queued results stay in memory for the lifetime of the observer, so memory use grows with every update. In our testing, 300 updates of a 200-document result left 301 results in the stream and grew the process by 100 to 129 MB, against 31 to 39 MB when the stream was consumed (see [In Flutter, an observer whose changes stream nobody consumes keeps every result in memory](../../knowledge/observations/flutter-sdk.md#in-flutter-an-observer-whose-changes-stream-nobody-consumes-keeps-every-result-in-memory)). The same applies to `registerObserverV2` and `registerObserverWithSignalNext`, which start observing as soon as they are registered, with or without `onChange`: listen to their `changes` stream right after registering them, never later. Use the pattern above (no `onChange`, consume `changes`). If you need `onChange`, also drain the stream, for example with `observer.changes.listen((_) {})`.
 
 ```dart
-// ❌ BAD: onChange only; the unconsumed changes stream keeps every result in memory (SDK 5.1.0 and 5.2.0).
+// ❌ BAD: onChange only; the unconsumed changes stream keeps every result in memory.
 StoreObserver observeOrdersWithCallbackOnly(Ditto ditto, void Function(int) onCount) {
   return ditto.store.registerObserver(
     'SELECT * FROM orders ORDER BY createdAt DESC',
@@ -1497,7 +1515,7 @@ StreamSubscription<QueryResult> observeOrderCount(
 | `observer.cancel()` closes the `changes` stream | A pending `await for` loop over `changes` ends |
 | `await ditto.close()` marks observers as cancelled (`isCancelled == true`) but does not close the `changes` stream of a `StoreObserver` or `StoreObserverV2` | Do not rely on `close()` to end an `await for` loop over observer results; cancel observers explicitly before closing |
 
-In our testing on SDK 5.1.0 and 5.2.0, every row of this table held (see [In Flutter, the observer lifecycle rules held on SDK 5.1.0 and 5.2.0](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-held-on-sdk-510-and-520)). Two more details:
+In our testing, every row of this table held (see [In Flutter, the observer lifecycle rules of the guide held](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-of-the-guide-held)). Two more details:
 
 - **An observer whose references you drop keeps running.** The SDK keeps observers and their callbacks reachable, so garbage collection never cancels them: in our testing, observers registered without keeping a reference were still called after the VM had collected garbage (see [In Flutter, observers and subscriptions whose references were dropped keep running](../../knowledge/observations/flutter-sdk.md#in-flutter-observers-and-subscriptions-whose-references-were-dropped-keep-running)). Keep a reference to every observer and cancel it.
 - **An exception in a callback** goes to the error handler of the zone in which you registered the observer or listened to `changes`, and the observer keeps running. Two cases differ: when `onChange` throws, that result never reaches `changes`, and when a `registerObserverWithSignalNext` callback throws before it calls `signalNext()`, no further result arrives (see [In Flutter, an exception thrown in an observer callback reaches the zone, and the observer keeps running](../../knowledge/observations/flutter-sdk.md#in-flutter-an-exception-thrown-in-an-observer-callback-reaches-the-zone-and-the-observer-keeps-running)). Catch errors inside the callback.
@@ -1576,9 +1594,9 @@ StreamSubscription<QueryResult> uploadOnEveryChange(
 }
 ```
 
-In our testing on SDK 5.1.0 and 5.2.0, with a callback that awaited 500 ms and ten writes 50 ms apart, `listen` with an `async` function ran up to 10 callbacks at the same time, and `await for` over the `changes` of a `registerObserver` observer handled all 11 results one after another, reaching the latest value about 5 seconds after the writes. `registerObserverV2` with `await for`, and `registerObserverWithSignalNext`, made 3 calls and reached the latest value after about 1.2 seconds (see [In Flutter, a slow async observer callback does not hold back the next result](../../knowledge/observations/flutter-sdk.md#in-flutter-a-slow-async-observer-callback-does-not-hold-back-the-next-result)).
+In our testing, with a callback that awaited 500 ms and ten writes 50 ms apart, `listen` with an `async` function ran up to 10 callbacks at the same time, and `await for` over the `changes` of a `registerObserver` observer handled all 11 results one after another, reaching the latest value about 5 seconds after the writes. `registerObserverV2` with `await for`, and `registerObserverWithSignalNext`, made 3 calls and reached the latest value after about 1.2 seconds (see [In Flutter, a slow async observer callback does not hold back the next result](../../knowledge/observations/flutter-sdk.md#in-flutter-a-slow-async-observer-callback-does-not-hold-back-the-next-result)).
 
-For slow or asynchronous work per update, use one of the two experimental observer APIs (SDK 5.1+). Both return a `StoreObserverV2`, and both hold back further updates while your code is busy and then deliver the latest state (see [Backpressure (SDK 5.1+)](../observers.md#backpressure-sdk-51)).
+For slow or asynchronous work per update, use one of the two experimental observer APIs. Both return a `StoreObserverV2`, and both hold back further updates while your code is busy and then deliver the latest state (see [Backpressure](../observers.md#backpressure)).
 
 **`registerObserverV2` (Experimental)** signals readiness automatically after each result has been added to the `changes` stream, and it follows the stream's pause and resume. Because `await for` pauses its subscription while the loop body runs, slow `async` work in the loop body applies backpressure without extra code.
 
@@ -1613,12 +1631,12 @@ class SensorAggregator {
 
 Behavior of `registerObserverV2`:
 
-- While the stream is paused, Ditto stops delivering after the update that arrived right at the pause. On resume, that held update and the latest state are delivered; intermediate states are merged. In our testing, five writes during a pause arrived as two results (see [In Flutter, the observer lifecycle rules held on SDK 5.1.0 and 5.2.0](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-held-on-sdk-510-and-520)).
+- While the stream is paused, Ditto stops delivering after the update that arrived right at the pause. On resume, that held update and the latest state are delivered; intermediate states are merged. In our testing, five writes during a pause arrived as two results (see [In Flutter, the observer lifecycle rules of the guide held](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-of-the-guide-held)).
 - Leaving the loop (`break`, `return`, or an exception) cancels the stream subscription, and cancelling the stream subscription of a `StoreObserverV2` also cancels the observer.
 - `observer.cancel()` closes the stream and ends the loop; `ditto.close()` does not, so cancel the observer before closing.
 - `signalNext()` has no effect on observers registered with `registerObserverV2`.
 
-**`registerObserverWithSignalNext` (Experimental)** delivers one result and then waits until you call `signalNext()` (the callback parameter or `observer.signalNext()`; see [Since SDK 5.1, local writes are coalesced into callbacks about 30 ms apart](../../knowledge/observations/observer-behavior.md#since-sdk-51-local-writes-are-coalesced-into-callbacks-about-30-ms-apart)). **If you never call it, the observer stops delivering updates.** Do not use pause and resume on the `changes` stream of such an observer; the SDK logs a warning if you do.
+**`registerObserverWithSignalNext` (Experimental)** delivers one result and then waits until you call `signalNext()` (the callback parameter or `observer.signalNext()`; see [Local writes are coalesced into callbacks about 30 ms apart](../../knowledge/observations/observer-behavior.md#local-writes-are-coalesced-into-callbacks-about-30-ms-apart)). **If you never call it, the observer stops delivering updates.** Do not use pause and resume on the `changes` stream of such an observer; the SDK logs a warning if you do.
 
 ```dart
 // ✅ GOOD: registerObserverWithSignalNext (Experimental): request the next update when done.
@@ -1682,7 +1700,7 @@ The `onChange` callback of `registerObserverWithSignalNext` receives the `signal
 
 ### Diffing results in Flutter
 
-`Differ().diff()` takes a `List<QueryResultItem>`, so pass `result.items.toList()` (`items` is an `Iterable`). It returns a `Diff` with `insertions`, `deletions`, and `updates` (index sets) and `moves` (`DiffMove(from: oldIndex, to: newIndex)`). Project `_id` in a diffed query: on SDK 5.2.0, the rows of `registerObserverV2` and `registerObserverWithSignalNext` had no `_id` when the query did not project it, while those of `registerObserver` still had it, so a query that relies on the implicit `_id` breaks when you change the observer API (in our testing; see [On SDK 5.2.0, observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#on-sdk-520-observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). `Differ` only accepts items produced by Ditto: a test double that implements `QueryResultItem` makes `diff()` throw `ArgumentError` (`List must not contain subtypes of QueryResultItem`; in our testing with SDK 5.1.0 and 5.2.0, see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
+`Differ().diff()` takes a `List<QueryResultItem>`, so pass `result.items.toList()` (`items` is an `Iterable`). It returns a `Diff` with `insertions`, `deletions`, and `updates` (index sets) and `moves` (`DiffMove(from: oldIndex, to: newIndex)`). Project `_id` in a diffed query: the rows of `registerObserverV2` and `registerObserverWithSignalNext` had no `_id` when the query did not project it, while those of `registerObserver` still had it, so a query that relies on the implicit `_id` breaks when you change the observer API (in our testing; see [Observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver)). `Differ` only accepts items produced by Ditto: a test double that implements `QueryResultItem` makes `diff()` throw `ArgumentError` (`List must not contain subtypes of QueryResultItem`; in our testing, see [The differs accept only items from Ditto query results, and Kotlin apps do not create one](../../knowledge/observations/observer-behavior.md#the-differs-accept-only-items-from-ditto-query-results-and-kotlin-apps-do-not-create-one)). The semantics that every SDK shares are in [Diffing Results](../observers.md#diffing-results).
 
 ```dart
 // ✅ GOOD: Logging changes between results with Differ.
@@ -1867,7 +1885,7 @@ Use Flutter DevTools to confirm which widgets rebuild before optimizing further.
 
 Run statements through `tx.execute(query, arguments: {...})`, never through `ditto.store.execute`, which throws a `DittoException` inside a transaction ("Attempting to use `ditto.store.execute` while in a transaction scope. Use `transaction.execute` instead ..."; see [In Flutter, store.execute inside a transaction callback throws, and outside it only writes wait](../../knowledge/observations/flutter-sdk.md#in-flutter-storeexecute-inside-a-transaction-callback-throws-and-outside-it-only-writes-wait)). Flutter has no guard against a read-write transaction started inside another: in our testing, the inner one did not start until the outer one had ended, so an outer transaction that awaits it never ends, while every other combination of read-only and read-write transactions completed at once (see [In Flutter, a read-write transaction started inside another waits for the outer one](../../knowledge/observations/flutter-sdk.md#in-flutter-a-read-write-transaction-started-inside-another-waits-for-the-outer-one)). The rules are in [Transaction Rules](../transactions.md#transaction-rules).
 
-> **Note (SDK 5.1.0 and 5.2.0):** The SDK recognizes a transaction by a value of the Dart zone in which its callback runs, and code that the callback starts keeps that zone. In our testing, a timer started inside the callback, and the listener of an observer whose `changes` the callback had listened to, could not call `ditto.store.execute` after the commit: every call threw `DittoException(Transaction is no longer valid. Do not store the transaction object outside the transaction callback)` (see [In Flutter, code started inside a transaction callback cannot call store.execute after the commit](../../knowledge/observations/flutter-sdk.md#in-flutter-code-started-inside-a-transaction-callback-cannot-call-storeexecute-after-the-commit)). Register observers, start timers, and schedule follow-up work outside the transaction callback.
+> **Note (SDK 5.3.1):** The SDK recognizes a transaction by a value of the Dart zone in which its callback runs, and code that the callback starts keeps that zone. In our testing, a timer started inside the callback, and the listener of an observer whose `changes` the callback had listened to, could not call `ditto.store.execute` after the commit: every call threw `DittoException(Transaction is no longer valid. Do not store the transaction object outside the transaction callback)` (see [In Flutter, code started inside a transaction callback cannot call store.execute after the commit](../../knowledge/observations/flutter-sdk.md#in-flutter-code-started-inside-a-transaction-callback-cannot-call-storeexecute-after-the-commit)). Register observers, start timers, and schedule follow-up work outside the transaction callback.
 
 `Store.transaction` signature:
 
@@ -2020,7 +2038,7 @@ Future<void> checkout(Ditto ditto, String orderId, Future<void> Function() charg
 }
 ```
 
-`ditto.close()` does not wait for pending transactions in Flutter, and calling it while one is open stops the isolate (see [Closing Ditto in Flutter](#closing-ditto-in-flutter) and [In Flutter, close() while a transaction is open stops the app's isolate](../../knowledge/observations/flutter-sdk.md#in-flutter-close-while-a-transaction-is-open-stops-the-apps-isolate)). Track them yourself and await them before closing:
+`ditto.close()` waits for a transaction that is already open (see [Closing Ditto in Flutter](#closing-ditto-in-flutter) and [In Flutter, close() waits for an open transaction](../../knowledge/observations/flutter-sdk.md#in-flutter-close-waits-for-an-open-transaction)), but calls that your code makes after `close()` has started fail. If several transactions can be under way when the app shuts Ditto down, track them and await them before closing:
 
 ```dart
 // ✅ GOOD: Track in-flight transactions so shutdown can wait for them.
@@ -2482,7 +2500,7 @@ await ditto.store.execute(
 
 ## Transports and Presence in Flutter
 
-`TransportConfig` is immutable. Change it with `ditto.updateTransportConfig()`, which gives you a builder initialized with the current configuration; never assign a new `TransportConfig()`, which has every transport disabled, whereas a newly opened instance on macOS has Bluetooth LE, LAN, and AWDL enabled (in our testing with SDK 5.1.0 and 5.2.0; see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
+`TransportConfig` is immutable. Change it with `ditto.updateTransportConfig()`, which gives you a builder initialized with the current configuration; never assign a new `TransportConfig()`, which has every transport disabled, whereas a newly opened instance on macOS has Bluetooth LE, LAN, and AWDL enabled (in our testing; see [A new instance enables the platform's peer-to-peer transports, and an empty configuration enables none](../../knowledge/observations/connections-and-presence.md#a-new-instance-enables-the-platforms-peer-to-peer-transports-and-an-empty-configuration-enables-none)). The rules are in [Transport Configuration](../setup-and-lifecycle.md#transport-configuration).
 
 ```dart
 // ✅ GOOD: Adjust the current configuration with the builder.
@@ -2517,7 +2535,7 @@ void connectToHub(Ditto ditto) {
 ```dart
 // ✅ GOOD: A hub that serves up to 12 TCP clients. The limit is part of the
 // hub's configuration, so it is applied on every open, before sync starts
-// (SDK 5.2+).
+//.
 DittoConfig hubConfig(DittoConfigConnect connect) => DittoConfig(
       databaseID: 'YOUR_DATABASE_ID',
       connect: connect,
@@ -2537,7 +2555,7 @@ void startHub(Ditto ditto) {
 }
 ```
 
-**Transport conditions and permissions (SDK 5.1+)**: `ditto.observeTransportConditions()` reports why a transport is not working; call `stop()` on the returned observer when you no longer need it. On Android, `DittoSyncPermissions` reports which runtime permissions Ditto needs and which are missing; it returns empty lists on other platforms. Request the permissions with a package such as `permission_handler`. Since SDK 5.2, `requiredPermissions()` and `missingPermissions()` cover only the generally available transports; get the multicast permissions with `await DittoSyncPermissions().requiredMulticastPermissions()` and check them with `missingPermissions(multicastPermissions)` (see [Diagnosing transport problems (SDK 5.1+)](../setup-and-lifecycle.md#diagnosing-transport-problems-sdk-51)).
+**Transport conditions and permissions**: `ditto.observeTransportConditions()` reports why a transport is not working; call `stop()` on the returned observer when you no longer need it. On Android, `DittoSyncPermissions` reports which runtime permissions Ditto needs and which are missing; it returns empty lists on other platforms. Request the permissions with a package such as `permission_handler`. `requiredPermissions()` and `missingPermissions()` cover only the generally available transports; get the multicast permissions with `await DittoSyncPermissions().requiredMulticastPermissions()` and check them with `missingPermissions(multicastPermissions)` (see [Diagnosing transport problems](../setup-and-lifecycle.md#diagnosing-transport-problems)).
 
 ```dart
 // ✅ GOOD: Surface transport problems and missing permissions.
@@ -2620,7 +2638,7 @@ class _PeerListState extends State<PeerList> {
 }
 ```
 
-**Incoming connections**: `ditto.presence.connectionRequestHandler` receives each connection request and returns `ConnectionRequestAuthorization.allow` or `deny`; set it to `null` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)). A handler that throws, or whose `Future` fails, denies at once, and one that has not answered after 10 seconds is rejected (in our testing with SDK 5.1.0 and 5.2.0; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)).
+**Incoming connections**: `ditto.presence.connectionRequestHandler` receives each connection request and returns `ConnectionRequestAuthorization.allow` or `deny`; set it to `null` to remove it (see [Controlling Incoming Connections](../security.md#controlling-incoming-connections)). A handler that throws, or whose `Future` fails, denies at once, and one that has not answered after 10 seconds is rejected (in our testing; see [A connection request handler that does not answer within 10 seconds rejects the peer, and one that throws differs by SDK](../../knowledge/observations/connections-and-presence.md#a-connection-request-handler-that-does-not-answer-within-10-seconds-rejects-the-peer-and-one-that-throws-differs-by-sdk)).
 
 ```dart
 // ✅ GOOD: Accept only peers whose signed metadata belongs to this store.
@@ -2658,7 +2676,7 @@ Future<void> configureDittoLogging() async {
 }
 ```
 
-`DittoLogger.customLogCallback` receives the log events that Ditto emits. `ditto.close()` resets it to `null` for the whole process, even if other `Ditto` instances are still open: in our testing on SDK 5.1.0 and 5.2.0, after one of two instances was closed, neither the other instance nor a newly opened one sent the callback any line (see [In Flutter, close() clears DittoLogger.customLogCallback](../../knowledge/observations/flutter-sdk.md#in-flutter-close-clears-dittologgercustomlogcallback)). If your app closes and reopens Ditto (for example when the user signs out and in again), set the callback again before each `Ditto.open()`, after `Ditto.init()`, so that logs emitted while Ditto opens are forwarded too.
+`DittoLogger.customLogCallback` receives the log events that Ditto emits. `ditto.close()` resets it to `null` for the whole process, even if other `Ditto` instances are still open: in our testing, after one of two instances was closed, neither the other instance nor a newly opened one sent the callback any line (see [In Flutter, close() clears DittoLogger.customLogCallback](../../knowledge/observations/flutter-sdk.md#in-flutter-close-clears-dittologgercustomlogcallback)). If your app closes and reopens Ditto (for example when the user signs out and in again), set the callback again before each `Ditto.open()`, after `Ditto.init()`, so that logs emitted while Ditto opens are forwarded too.
 
 ```dart
 /// Forwards Ditto warnings and errors to the app's logging pipeline.
@@ -2711,7 +2729,7 @@ Future<File> exportDittoLogs(Directory directory) async {
 }
 ```
 
-A support bundle (SDK 5.2+, native platforms only) is created with DQL and fetched like any other attachment (see [Support bundles (SDK 5.2+)](../logging-and-observability.md#support-bundles-sdk-52)):
+A support bundle (native platforms only) is created with DQL and fetched like any other attachment (see [Support bundles](../logging-and-observability.md#support-bundles)):
 
 ```dart
 // ✅ GOOD: Create a support bundle and save it, for example to share it with
@@ -3009,9 +3027,7 @@ test('the open-orders query uses its index', () async {
 
 ### A local-store test helper in Flutter
 
-The file below contains a helper that opens a small-peers-only instance in its own temporary directory for every test, and closes all of them after the last test of the file (see [A Test Helper for a Local Store](../testing.md#a-test-helper-for-a-local-store)). Pass the same `systemParameters` that your app passes in its `DittoConfig`, and a `configure` callback for the indexes that your app creates at startup. As your suite grows, move the helper into a shared file under `integration_test/`.
-
-> **Note (SDK 5.2.0):** Do not close each test's store when that test ends. In our testing, a file whose tests each opened a store, used a subscription or a transaction, and closed the store stopped at the `Ditto.open()` or `close()` of the second or third test, without an error, in every run on 5.2.0 but not on 5.1.0. Keeping the stores open until `tearDownAll`, as below, and keeping the subscription and transaction objects referenced both avoided it (see [In Flutter 5.2.0, dropped subscription and transaction objects of a closed instance stop the next open or close](../../knowledge/observations/flutter-sdk.md#in-flutter-520-dropped-subscription-and-transaction-objects-of-a-closed-instance-stop-the-next-open-or-close)).
+The file below contains a helper that opens a small-peers-only instance in its own temporary directory for every test, and closes it when the test ends (see [A Test Helper for a Local Store](../testing.md#a-test-helper-for-a-local-store)). Pass the same `systemParameters` that your app passes in its `DittoConfig`, and a `configure` callback for the indexes that your app creates at startup. As your suite grows, move the helper into a shared file under `integration_test/`.
 
 ```dart
 // integration_test/orders_test.dart
@@ -3021,13 +3037,8 @@ import 'package:ditto_live/ditto_live.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
-/// The stores that the tests of this file opened. They close together after
-/// the last test: on SDK 5.2.0, opening a store after another store of the
-/// process was closed could stop (see "A local-store test helper in Flutter").
-final _testStores = <(Ditto, Directory)>[];
-
-/// Opens a Ditto instance for one test. Sync is never started, so no
-/// license token or network connection is needed.
+/// Opens a Ditto instance for one test and closes it when the test ends.
+/// Sync is never started, so no license token or network connection is needed.
 Future<Ditto> openTestDitto({
   Map<String, Object> systemParameters = const {},
   Future<void> Function(Ditto ditto)? configure,
@@ -3038,35 +3049,23 @@ Future<Ditto> openTestDitto({
       // Any UUID works for local tests; each test gets its own directory.
       databaseID: '00000000-0000-4000-8000-000000000001',
       persistenceDirectory: directory.path,
-      // The same parameters as the app's DittoConfig (SDK 5.2+).
+      // The same parameters as the app's DittoConfig.
       systemParameters: systemParameters,
     ),
   );
 
-  _testStores.add((ditto, directory)); // closed by closeTestDittos()
+  addTearDown(() async {
+    await ditto.close();
+    await directory.delete(recursive: true);
+  });
 
   // Create the app's indexes, as at app startup.
   await configure?.call(ditto);
   return ditto;
 }
 
-/// Closes every store that openTestDitto() opened and deletes its directory.
-/// Register it once per file: tearDownAll(closeTestDittos).
-Future<void> closeTestDittos() async {
-  for (final (ditto, directory) in _testStores) {
-    await ditto.close();
-    try {
-      await directory.delete(recursive: true);
-    } on FileSystemException {
-      // Best effort: the OS removes temporary directories eventually.
-    }
-  }
-  _testStores.clear();
-}
-
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  tearDownAll(closeTestDittos);
 
   // Every test starts with an empty store.
   late Ditto ditto;
@@ -3089,7 +3088,7 @@ void main() {
 
 ### Several peers in one test in Flutter
 
-The helpers below open several small peers in one `integration_test` process and connect them over TCP on `127.0.0.1` only (see [Several peers in one test process](../testing.md#several-peers-in-one-test-process)). This file was verified with `ditto_live` 5.2.0 on macOS, with the license token read from a file instead of `--dart-define`; like the local-store test file, it closes its stores only after its last test (see the note in [A local-store test helper in Flutter](#a-local-store-test-helper-in-flutter)). Run it with `flutter test integration_test/multipeer_test.dart -d macos --dart-define-from-file=license.json`, where `license.json` (not committed) contains `{"DITTO_LICENSE_TOKEN": "..."}`.
+The helpers below open several small peers in one `integration_test` process and connect them over TCP on `127.0.0.1` only (see [Several peers in one test process](../testing.md#several-peers-in-one-test-process)). This file was verified with `ditto_live` 5.3.1 on macOS, with the license token read from a file instead of `--dart-define`. Run it with `flutter test integration_test/multipeer_test.dart -d macos --dart-define-from-file=license.json`, where `license.json` (not committed) contains `{"DITTO_LICENSE_TOKEN": "..."}`.
 
 ```dart
 // integration_test/multipeer_test.dart
@@ -3103,10 +3102,6 @@ import 'package:integration_test/integration_test.dart';
 
 /// Offline license token, passed with --dart-define (never commit it).
 const licenseToken = String.fromEnvironment('DITTO_LICENSE_TOKEN');
-
-/// The peers that the tests of this file opened. They close together after
-/// the last test (see "A local-store test helper in Flutter").
-final _peerStores = <(Ditto, Directory)>[];
 
 /// Opens [count] peers in this process that sync with each other over TCP on
 /// localhost only: peer 0 listens, the others connect to it. A device accepts
@@ -3128,8 +3123,10 @@ Future<List<Ditto>> openSyncedPeers(
         persistenceDirectory: directory.path,
       ),
     );
-    _peerStores.add((ditto, directory)); // closed by closeSyncedPeers()
-    addTearDown(ditto.sync.stop); // frees the port for the next test
+    addTearDown(() async {
+      await ditto.close(); // also frees the port for the next test
+      await directory.delete(recursive: true);
+    });
     ditto.setOfflineOnlyLicenseToken(licenseToken);
     ditto.updateTransportConfig((config) {
       config.setAllPeerToPeerEnabled(false); // no Bluetooth, LAN, or AWDL
@@ -3148,28 +3145,14 @@ Future<List<Ditto>> openSyncedPeers(
           ..port = 0;
       }
     });
-    // App setup after open, such as indexes. On SDK 5.2+, pass system
-    // parameters in the DittoConfig above instead.
+    // App setup after open, such as indexes. Pass system parameters in the
+    // DittoConfig above.
     await configure?.call(ditto);
     ditto.sync.start();
     peers.add(ditto);
   }
   await _waitUntil(() => peers.every(_isConnected));
   return peers;
-}
-
-/// Closes every peer that openSyncedPeers() opened. Register it once per file:
-/// tearDownAll(closeSyncedPeers).
-Future<void> closeSyncedPeers() async {
-  for (final (ditto, directory) in _peerStores) {
-    await ditto.close();
-    try {
-      await directory.delete(recursive: true);
-    } on FileSystemException {
-      // Best effort.
-    }
-  }
-  _peerStores.clear();
 }
 
 bool _isConnected(Ditto ditto) => ditto.presence.graph.remotePeers.isNotEmpty;
@@ -3233,7 +3216,6 @@ Future<List<Map<String, dynamic>>> waitForConvergence(
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   final skip = licenseToken.isEmpty ? 'Needs DITTO_LICENSE_TOKEN' : null;
-  tearDownAll(closeSyncedPeers);
 
   test('concurrent edits of different line items both survive', () async {
     final [tablet, phone] = await openSyncedPeers(2);
@@ -3287,28 +3269,28 @@ void main() {
 
 ## Behavior Specific to the Flutter SDK
 
-The behavior below is specific to `ditto_live` and was observed on the releases that each note names, mostly on macOS. Each item links to the observation with its setup and numbers, and most also to the section above that shows how to handle it. Review these notes when you upgrade the SDK (see [Upgrading from SDK 5.1](../../knowledge/upgrading.md)).
+The behavior below is specific to `ditto_live` and was observed on SDK 5.3.1, mostly on macOS. Each item links to the observation with its setup and numbers, and most also to the section above that shows how to handle it. Review these notes when you upgrade the SDK (see [Upgrading to SDK 5.3](../../knowledge/upgrading.md)).
 
-- **Note (SDK 5.2.0):** Observer rows of a query that does not project `_id` keep the `_id` with `registerObserver` but have none with `registerObserverV2` and `registerObserverWithSignalNext`, as with the other SDKs; on 5.1.0, all three kept it ([Diffing results in Flutter](#diffing-results-in-flutter)). See [On SDK 5.2.0, observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#on-sdk-520-observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver).
-- **Note (SDK 5.1.0 and 5.2.0):** Calling `ditto.close()` while a transaction is open, also a read-only one, stops the isolate, and in an app the UI stops responding. Await open transactions first ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, close() while a transaction is open stops the app's isolate](../../knowledge/observations/flutter-sdk.md#in-flutter-close-while-a-transaction-is-open-stops-the-apps-isolate).
-- **Note (SDK 5.2.0):** `SyncSubscription` and `Transaction` objects that are garbage-collected after their instance was closed can stop the next `Ditto.open()` or `close()` in the process; avoid closing and reopening Ditto, keep subscription objects reachable, and close test stores only after the last test ([Subscriptions in Flutter](#subscriptions-in-flutter), [A local-store test helper in Flutter](#a-local-store-test-helper-in-flutter)). See [In Flutter 5.2.0, dropped subscription and transaction objects of a closed instance stop the next open or close](../../knowledge/observations/flutter-sdk.md#in-flutter-520-dropped-subscription-and-transaction-objects-of-a-closed-instance-stop-the-next-open-or-close).
-- **Note (SDK 5.1.0 and 5.2.0):** Reading `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from an element of `ditto.sync.subscriptions` ends the app on macOS and iOS, and throws an `OutOfMemoryError` on Android, when that subscription was registered without arguments or with an empty map ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, reading the arguments of a listed subscription without arguments ends the app or throws](../../knowledge/observations/flutter-sdk.md#in-flutter-reading-the-arguments-of-a-listed-subscription-without-arguments-ends-the-app-or-throws).
-- **Note (SDK 5.1.0 and 5.2.0):** A write that is still pending when `close()` is called can be stored although its `Future` fails with `StateError: Bad state: Ditto closed before execute() completed`; await every write before closing ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, close() fails pending execute calls, also writes that it stores](../../knowledge/observations/flutter-sdk.md#in-flutter-close-fails-pending-execute-calls-also-writes-that-it-stores).
-- **Note (SDK 5.1.0 and 5.2.0):** An observer registered with `onChange` (`registerObserver`, `registerObserverV2`, or `registerObserverWithSignalNext`) also queues every result in its `changes` stream, which keeps them in memory until something listens ([Store Observers in Flutter](#store-observers-in-flutter)). See [In Flutter, an observer whose changes stream nobody consumes keeps every result in memory](../../knowledge/observations/flutter-sdk.md#in-flutter-an-observer-whose-changes-stream-nobody-consumes-keeps-every-result-in-memory).
-- **Note (SDK 5.1.0 and 5.2.0):** Code that a transaction callback starts, such as a timer or an observer listener, keeps the callback's zone, and its calls of `ditto.store.execute` throw `Transaction is no longer valid` even after the commit ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, code started inside a transaction callback cannot call store.execute after the commit](../../knowledge/observations/flutter-sdk.md#in-flutter-code-started-inside-a-transaction-callback-cannot-call-storeexecute-after-the-commit).
-- **Note (SDK 5.1.0 and 5.2.0):** A read-write transaction started inside another waits for the outer one, so an outer transaction that awaits it never ends; other combinations of read-only and read-write transactions do not wait ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, a read-write transaction started inside another waits for the outer one](../../knowledge/observations/flutter-sdk.md#in-flutter-a-read-write-transaction-started-inside-another-waits-for-the-outer-one).
-- **Note (SDK 5.1.0 and 5.2.0):** `ditto.store.execute` inside a transaction callback throws a `DittoException`; outside the callback, reads return at once and writes wait until the transaction ends ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, store.execute inside a transaction callback throws, and outside it only writes wait](../../knowledge/observations/flutter-sdk.md#in-flutter-storeexecute-inside-a-transaction-callback-throws-and-outside-it-only-writes-wait).
-- **Note (SDK 5.2.0):** A relative `persistenceDirectory` resolves under the application support directory instead of the documents directory, on Android and iOS as well, and the data that 5.1 stored at that path is not found; pass the absolute 5.1 path instead ([DittoConfig in Flutter](#dittoconfig-in-flutter)). See [In Flutter 5.2.0, a relative persistenceDirectory resolves under application support, and 5.1.0 data stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-520-a-relative-persistencedirectory-resolves-under-application-support-and-510-data-stays-behind).
-- **Note (SDK 5.1.0):** `Ditto.open()` on a persistence directory that is already open may never complete. On 5.2.0 it fails after about a second with `File already locked`, and `Ditto.openSync()` fails in the same way on both releases ([One shared instance in Flutter](#one-shared-instance-in-flutter)). See [In Flutter, opening an open directory again fails within a second on SDK 5.2.0 and never completes on 5.1.0](../../knowledge/observations/flutter-sdk.md#in-flutter-opening-an-open-directory-again-fails-within-a-second-on-sdk-520-and-never-completes-on-510).
-- **Note (SDK 5.1.0 and 5.2.0):** A `registerObserver` callback does not hold back the next result: `async` listeners overlap, and `await for` over `changes` processes every queued result. Use `registerObserverV2` or `registerObserverWithSignalNext` for slow work ([Backpressure in Flutter](#backpressure-in-flutter)). See [In Flutter, a slow async observer callback does not hold back the next result](../../knowledge/observations/flutter-sdk.md#in-flutter-a-slow-async-observer-callback-does-not-hold-back-the-next-result).
-- **Note (SDK 5.1.0 and 5.2.0):** An exception in an observer callback goes to the zone's error handler and the observer keeps running, but a throwing `onChange` keeps its result out of `changes`, and a throw before `signalNext()` stops the observer ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter)). See [In Flutter, an exception thrown in an observer callback reaches the zone, and the observer keeps running](../../knowledge/observations/flutter-sdk.md#in-flutter-an-exception-thrown-in-an-observer-callback-reaches-the-zone-and-the-observer-keeps-running).
-- **Note (SDK 5.1.0 and 5.2.0):** Observers and subscriptions whose references your code drops keep running; garbage collection never cancels them ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter), [Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, observers and subscriptions whose references were dropped keep running](../../knowledge/observations/flutter-sdk.md#in-flutter-observers-and-subscriptions-whose-references-were-dropped-keep-running).
-- **Note (SDK 5.1.0 and 5.2.0):** Every rule of the observer lifecycle table held: an observer without `onChange` starts at the first `listen`, `changes` accepts one listener, and `close()` does not end an `await for` loop over it ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter)). See [In Flutter, the observer lifecycle rules held on SDK 5.1.0 and 5.2.0](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-held-on-sdk-510-and-520).
-- **Note (SDK 5.1.0 and 5.2.0):** Some Dart values change type: a `DateTime` is stored as a string, bytes come back as a `List`, a `BigInt` of 2^63 or more comes back as a `double` or as bytes, and `NaN`, infinity, and objects without `toCbor()` cannot be written ([Arguments and value types in Flutter](#arguments-and-value-types-in-flutter)). See [In Flutter, Dart values change type between writing and reading](../../knowledge/observations/flutter-sdk.md#in-flutter-dart-values-change-type-between-writing-and-reading).
-- **Note (SDK 5.1.0 and 5.2.0):** Each read of `result.items` creates new items, whose `value` maps can be modified without effect on the store; results stay readable after `close()` ([Query results in Flutter](#query-results-in-flutter)). See [In Flutter, each read of result.items creates new items, and results stay readable after close](../../knowledge/observations/flutter-sdk.md#in-flutter-each-read-of-resultitems-creates-new-items-and-results-stay-readable-after-close).
-- **Note (SDK 5.1.0 and 5.2.0):** Reads of `system:data_sync_info` on a device connected to a peer in another process completed in every run, unlike the JavaScript SDK ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, reads of system:data_sync_info kept responding with a peer in another process](../../knowledge/observations/flutter-sdk.md#in-flutter-reads-of-systemdata_sync_info-kept-responding-with-a-peer-in-another-process).
-- **Note (SDK 5.1.0 and 5.2.0):** Invalid DQL fails the `Future` of `execute`, but `registerObserver` and `registerSubscription` throw synchronously ([Executing DQL in Flutter](#executing-dql-in-flutter)). See [In Flutter, invalid DQL fails the Future of execute and throws when an observer or subscription is registered](../../knowledge/observations/flutter-sdk.md#in-flutter-invalid-dql-fails-the-future-of-execute-and-throws-when-an-observer-or-subscription-is-registered).
-- **Note (SDK 5.1.0 and 5.2.0):** A subscription or observer registered without `arguments` reports `{}` as its `queryArguments`, where the JavaScript SDK reports `null` ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, the subscriptions and observers that registration returns report their arguments](../../knowledge/observations/flutter-sdk.md#in-flutter-the-subscriptions-and-observers-that-registration-returns-report-their-arguments).
-- **Note (SDK 5.1.0 and 5.2.0):** After `close()`, `execute` and `transaction` return a `Future` that fails with `DittoClosedException`, and the other calls throw it synchronously ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, calls after close() throw DittoClosedException](../../knowledge/observations/flutter-sdk.md#in-flutter-calls-after-close-throw-dittoclosedexception).
-- **Note (SDK 5.1.0 and 5.2.0):** `ditto.close()` resets `DittoLogger.customLogCallback` to `null` for the whole process; set it again before every `Ditto.open()` ([Logging in Flutter](#logging-in-flutter)). See [In Flutter, close() clears DittoLogger.customLogCallback](../../knowledge/observations/flutter-sdk.md#in-flutter-close-clears-dittologgercustomlogcallback).
-- **Note (SDK 5.1.0 and 5.2.0):** `Ditto.version` returns a string such as `iOSF5.2.0_f6bdf023fa`, also on macOS, and `0.0.0_<hash>` until the first instance of the process is opened, also after `Ditto.init()`. Extract the `x.y.z` part, after opening, when you compare or report the version. See [In Flutter, Ditto.version includes a platform prefix and a build hash](../../knowledge/observations/flutter-sdk.md#in-flutter-dittoversion-includes-a-platform-prefix-and-a-build-hash).
+- **Note (SDK 5.3.1):** Observer rows of a query that does not project `_id` keep the `_id` with `registerObserver` but have none with `registerObserverV2` and `registerObserverWithSignalNext`, as with the other SDKs ([Diffing results in Flutter](#diffing-results-in-flutter)). See [Observer rows include _id only when it is projected, except with Flutter's registerObserver](../../knowledge/observations/observer-behavior.md#observer-rows-include-_id-only-when-it-is-projected-except-with-flutters-registerobserver).
+- **Note (SDK 5.3.1):** `ditto.close()` waits for an open transaction, also a read-only one, and the isolate keeps running ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, close() waits for an open transaction](../../knowledge/observations/flutter-sdk.md#in-flutter-close-waits-for-an-open-transaction).
+- **Note (SDK 5.3.1):** Ditto can be opened and closed repeatedly in one process: 40 stores opened, used, and closed one after another caused no failure on macOS. See [In Flutter, Ditto can be opened and closed many times in one process](../../knowledge/observations/flutter-sdk.md#in-flutter-ditto-can-be-opened-and-closed-many-times-in-one-process).
+- **Note (SDK 5.3.1):** Reading `queryArguments`, `queryArgumentsJsonString`, or `queryArgumentsCborBytes` from an element of `ditto.sync.subscriptions` ends the app on macOS and iOS, and throws an `OutOfMemoryError` on Android, when that subscription was registered without arguments or with an empty map ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, reading the arguments of a listed subscription without arguments ends the app or throws](../../knowledge/observations/flutter-sdk.md#in-flutter-reading-the-arguments-of-a-listed-subscription-without-arguments-ends-the-app-or-throws).
+- **Note (SDK 5.3.1):** A write that is still pending when `close()` is called can be stored although its `Future` fails with `StateError: Bad state: Ditto closed before execute() completed`; await every write before closing ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, close() fails pending execute calls, also writes that it stores](../../knowledge/observations/flutter-sdk.md#in-flutter-close-fails-pending-execute-calls-also-writes-that-it-stores).
+- **Note (SDK 5.3.1):** An observer registered with `onChange` (`registerObserver`, `registerObserverV2`, or `registerObserverWithSignalNext`) also queues every result in its `changes` stream, which keeps them in memory until something listens ([Store Observers in Flutter](#store-observers-in-flutter)). See [In Flutter, an observer whose changes stream nobody consumes keeps every result in memory](../../knowledge/observations/flutter-sdk.md#in-flutter-an-observer-whose-changes-stream-nobody-consumes-keeps-every-result-in-memory).
+- **Note (SDK 5.3.1):** Code that a transaction callback starts, such as a timer or an observer listener, keeps the callback's zone, and its calls of `ditto.store.execute` throw `Transaction is no longer valid` even after the commit ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, code started inside a transaction callback cannot call store.execute after the commit](../../knowledge/observations/flutter-sdk.md#in-flutter-code-started-inside-a-transaction-callback-cannot-call-storeexecute-after-the-commit).
+- **Note (SDK 5.3.1):** A read-write transaction started inside another waits for the outer one, so an outer transaction that awaits it never ends; other combinations of read-only and read-write transactions do not wait ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, a read-write transaction started inside another waits for the outer one](../../knowledge/observations/flutter-sdk.md#in-flutter-a-read-write-transaction-started-inside-another-waits-for-the-outer-one).
+- **Note (SDK 5.3.1):** `ditto.store.execute` inside a transaction callback throws a `DittoException`; outside the callback, reads return at once and writes wait until the transaction ends ([Transactions in Flutter](#transactions-in-flutter)). See [In Flutter, store.execute inside a transaction callback throws, and outside it only writes wait](../../knowledge/observations/flutter-sdk.md#in-flutter-storeexecute-inside-a-transaction-callback-throws-and-outside-it-only-writes-wait).
+- **Note (SDK 5.3.1):** A relative `persistenceDirectory` resolves under the application support directory instead of the documents directory, on Android and iOS as well, and data that SDK 5.1 or earlier stored at that path is not found; pass its absolute path instead ([DittoConfig in Flutter](#dittoconfig-in-flutter)). See [In Flutter, a relative persistenceDirectory resolves under application support, and data of SDK 5.1 stays behind](../../knowledge/observations/flutter-sdk.md#in-flutter-a-relative-persistencedirectory-resolves-under-application-support-and-data-of-sdk-51-stays-behind).
+- **Note (SDK 5.3.1):** `Ditto.open()` and `Ditto.openSync()` on a persistence directory that is already open fail after about a second with `File already locked` ([One shared instance in Flutter](#one-shared-instance-in-flutter)). See [In Flutter, opening an open directory again fails after about a second](../../knowledge/observations/flutter-sdk.md#in-flutter-opening-an-open-directory-again-fails-after-about-a-second).
+- **Note (SDK 5.3.1):** A `registerObserver` callback does not hold back the next result: `async` listeners overlap, and `await for` over `changes` processes every queued result. Use `registerObserverV2` or `registerObserverWithSignalNext` for slow work ([Backpressure in Flutter](#backpressure-in-flutter)). See [In Flutter, a slow async observer callback does not hold back the next result](../../knowledge/observations/flutter-sdk.md#in-flutter-a-slow-async-observer-callback-does-not-hold-back-the-next-result).
+- **Note (SDK 5.3.1):** An exception in an observer callback goes to the zone's error handler and the observer keeps running, but a throwing `onChange` keeps its result out of `changes`, and a throw before `signalNext()` stops the observer ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter)). See [In Flutter, an exception thrown in an observer callback reaches the zone, and the observer keeps running](../../knowledge/observations/flutter-sdk.md#in-flutter-an-exception-thrown-in-an-observer-callback-reaches-the-zone-and-the-observer-keeps-running).
+- **Note (SDK 5.3.1):** Observers and subscriptions whose references your code drops keep running; garbage collection never cancels them ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter), [Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, observers and subscriptions whose references were dropped keep running](../../knowledge/observations/flutter-sdk.md#in-flutter-observers-and-subscriptions-whose-references-were-dropped-keep-running).
+- **Note (SDK 5.3.1):** Every rule of the observer lifecycle table held: an observer without `onChange` starts at the first `listen`, `changes` accepts one listener, and `close()` does not end an `await for` loop over it ([Observer lifecycle in Flutter](#observer-lifecycle-in-flutter)). See [In Flutter, the observer lifecycle rules of the guide held](../../knowledge/observations/flutter-sdk.md#in-flutter-the-observer-lifecycle-rules-of-the-guide-held).
+- **Note (SDK 5.3.1):** Some Dart values change type: a `DateTime` is stored as a string, bytes come back as a `List`, a `BigInt` of 2^63 or more comes back as a `double` or as bytes, and `NaN`, infinity, and objects without `toCbor()` cannot be written ([Arguments and value types in Flutter](#arguments-and-value-types-in-flutter)). See [In Flutter, Dart values change type between writing and reading](../../knowledge/observations/flutter-sdk.md#in-flutter-dart-values-change-type-between-writing-and-reading).
+- **Note (SDK 5.3.1):** Each read of `result.items` creates new items, whose `value` maps can be modified without effect on the store; results stay readable after `close()` ([Query results in Flutter](#query-results-in-flutter)). See [In Flutter, each read of result.items creates new items, and results stay readable after close](../../knowledge/observations/flutter-sdk.md#in-flutter-each-read-of-resultitems-creates-new-items-and-results-stay-readable-after-close).
+- **Note (SDK 5.3.1):** Reads of `system:data_sync_info` on a device connected to a peer in another process completed in every run, unlike the JavaScript SDK ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, reads of system:data_sync_info kept responding with a peer in another process](../../knowledge/observations/flutter-sdk.md#in-flutter-reads-of-systemdata_sync_info-kept-responding-with-a-peer-in-another-process).
+- **Note (SDK 5.3.1):** Invalid DQL fails the `Future` of `execute`, but `registerObserver` and `registerSubscription` throw synchronously ([Executing DQL in Flutter](#executing-dql-in-flutter)). See [In Flutter, invalid DQL fails the Future of execute and throws when an observer or subscription is registered](../../knowledge/observations/flutter-sdk.md#in-flutter-invalid-dql-fails-the-future-of-execute-and-throws-when-an-observer-or-subscription-is-registered).
+- **Note (SDK 5.3.1):** A subscription or observer registered without `arguments` reports `{}` as its `queryArguments`, where the JavaScript SDK reports `null` ([Subscriptions in Flutter](#subscriptions-in-flutter)). See [In Flutter, the subscriptions and observers that registration returns report their arguments](../../knowledge/observations/flutter-sdk.md#in-flutter-the-subscriptions-and-observers-that-registration-returns-report-their-arguments).
+- **Note (SDK 5.3.1):** After `close()`, `execute` and `transaction` return a `Future` that fails with `DittoClosedException`, and the other calls throw it synchronously ([Closing Ditto in Flutter](#closing-ditto-in-flutter)). See [In Flutter, calls after close() throw DittoClosedException](../../knowledge/observations/flutter-sdk.md#in-flutter-calls-after-close-throw-dittoclosedexception).
+- **Note (SDK 5.3.1):** `ditto.close()` resets `DittoLogger.customLogCallback` to `null` for the whole process; set it again before every `Ditto.open()` ([Logging in Flutter](#logging-in-flutter)). See [In Flutter, close() clears DittoLogger.customLogCallback](../../knowledge/observations/flutter-sdk.md#in-flutter-close-clears-dittologgercustomlogcallback).
+- **Note (SDK 5.3.1):** `Ditto.version` returns a string such as `iOSF5.3.1_6b8930cc`, also on macOS, and `0.0.0_<hash>` until the first instance of the process is opened, also after `Ditto.init()`. Extract the `x.y.z` part, after opening, when you compare or report the version. See [In Flutter, Ditto.version includes a platform prefix and a build hash](../../knowledge/observations/flutter-sdk.md#in-flutter-dittoversion-includes-a-platform-prefix-and-a-build-hash).

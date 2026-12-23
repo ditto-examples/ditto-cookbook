@@ -1,4 +1,4 @@
-// Retention services for Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Retention services for Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // A long-lived service keeps only recent documents on the device. It moves the
 // boundary of its subscription and evicts the complement in three steps:

@@ -1,5 +1,5 @@
-// Handling QueryResult and QueryResultItem in Ditto SDK 5.2.0
-// (Flutter, ditto_live 5.2.0).
+// Handling QueryResult and QueryResultItem in Ditto SDK 5.3.1
+// (Flutter, ditto_live 5.3.1).
 //
 // Rules:
 // - items is an Iterable, not a List. Each pass creates new QueryResultItem
@@ -10,7 +10,7 @@
 // - commitID is null for reads; inside a transaction it is only available
 //   after the transaction commits. A write that changed nothing still gets a
 //   commitID, which peers confirm only with their next sync exchange (up to
-//   about 27 s in SDK 5.1.0 and 5.2.0), so track it only when
+//   about 27 s), so track it only when
 //   mutatedDocumentIDs() is not empty.
 // - Never keep QueryResult or QueryResultItem objects in state, caches, or
 //   across observer callbacks: they reference native memory that is released

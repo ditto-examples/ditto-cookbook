@@ -1,4 +1,4 @@
-// Logging and diagnostics configuration for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0).
+// Logging and diagnostics configuration for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1).
 //
 // Facts:
 // - DittoLogger is a set of static members that work before any Ditto
@@ -13,10 +13,10 @@
 //
 // Patterns: 1. logging before open; 2. forwarding warnings and errors;
 // 3. exporting on-disk logs; 4. temporary verbose logging; 5. system
-// parameters in DittoConfig on every open (SDK 5.2+); 6. an on-demand
-// diagnostics snapshot; 7. a support bundle (SDK 5.2+).
+// parameters in DittoConfig on every open; 6. an on-demand
+// diagnostics snapshot; 7. a support bundle.
 //
-// Guide: § Logging in Swift, § Logging, § Forwarding logs to your own pipeline, § On-disk logs and exporting them, § Support bundles (SDK 5.2+), § DittoConfig in Swift, § System Virtual Collections, § Long-running requests (SDK 5.1+)
+// Guide: § Logging in Swift, § Logging, § Forwarding logs to your own pipeline, § On-disk logs and exporting them, § Support bundles, § DittoConfig in Swift, § System Virtual Collections, § Long-running requests
 
 import DittoSwift
 import Foundation
@@ -52,8 +52,10 @@ func startDitto(report: @escaping @Sendable (String) -> Void) async throws -> Di
     #endif
     ditto.auth?.expirationHandler = { ditto, _ in
         guard let token = try? await fetchAuthToken() else { return report("No token for Ditto") }
-        ditto.auth?.login(token: token, provider: "YOUR_PROVIDER_NAME") { _, error in
-            if let error { report("Ditto login failed: \(error.localizedDescription)") } // report, do not crash
+        do {
+            _ = try await ditto.auth?.login(token: token, provider: "YOUR_PROVIDER_NAME")
+        } catch {
+            report("Ditto login failed: \(error.localizedDescription)") // report, do not crash
         }
     }
     try ditto.sync.start()
@@ -99,13 +101,13 @@ func withVerboseLogging<T>(_ investigate: () async throws -> T) async rethrows -
 // PATTERN 5: System parameters and slow-request warnings
 
 /// ✅ GOOD: This app's system parameters, passed in DittoConfig.systemParameters
-/// on every open (SDK 5.2+). They are not persisted; Ditto applies them before
-/// it starts, and an unknown name makes Ditto.open throw. Use ALTER SYSTEM on 5.2
+/// on every open. They are not persisted; Ditto applies them before
+/// it starts, and an unknown name makes Ditto.open throw. Use ALTER SYSTEM
 /// only to change a value while the app runs.
 func appSystemParameters() -> [String: DittoSystemParameterValue] {
     var parameters: [String: DittoSystemParameterValue] = [:]
     #if DEBUG
-    // Default is 60 seconds; a lower threshold surfaces slow queries early (SDK 5.1+).
+    // Default is 60 seconds; a lower threshold surfaces slow queries early.
     parameters["DQL_SLOW_REQUEST_WARN_SECONDS"] = 10
     #endif
     return parameters
@@ -136,13 +138,13 @@ func diagnosticsSnapshot(_ ditto: Ditto) async throws -> [String: [[String: Any?
         "logs": try await values("SELECT key, value FROM system:system_info WHERE namespace = 'logs'"),
         "indexes": try await values("SELECT _id FROM system:indexes"),
         "activeRequests": try await values("SELECT _id, text, state, times FROM system:active_requests"),
-        // Documents that stopped syncing on this device (SDK 5.2+), for example
+        // Documents that stopped syncing on this device, for example
         // because a change would have pushed them over the hard size limit.
         "syncDegradations": try await values("SELECT * FROM system:sync_degradations"),
     ]
 }
 
-// PATTERN 7: Support bundle (SDK 5.2+)
+// PATTERN 7: Support bundle
 
 /// ✅ GOOD: Create a support bundle (on-disk logs, effective configuration, and
 /// runtime telemetry in one archive) and save it, for example to share it with

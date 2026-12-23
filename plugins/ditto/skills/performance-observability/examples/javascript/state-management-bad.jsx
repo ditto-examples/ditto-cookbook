@@ -1,4 +1,4 @@
-// State management anti-patterns with Ditto observers for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// State management anti-patterns with Ditto observers for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // Each example runs, but shows a mistake. The fixes are in
 // state-management-good.jsx and partial-ui-updates.jsx.

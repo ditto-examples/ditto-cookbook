@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- COUNTER fields
 --
@@ -45,7 +45,7 @@ WHERE _id = :id
 -- as recalibrating stock after a physical count, run only while every device
 -- that changes the counter is online and in sync.
 --
--- Note (SDK 5.1.0 and 5.2.0): a RESTART discards every increment that this
+-- Note: a RESTART discards every increment that this
 -- device had not received when it ran the restart, including increments that
 -- other devices make later (by the clock) until the restart reaches them. If
 -- tills keep selling offline during a recount, store recounts and sales as

@@ -1,4 +1,4 @@
-// Recommended store observer patterns for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Recommended store observer patterns for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // registerObserver(query, handler, args) returns a StoreObserver. Register it
 // in an effect (or in a service), keep only plain values in state, and cancel
@@ -133,8 +133,8 @@ export function OrdersScreen({ ditto }) {
 
 // ✅ GOOD: An observer owned by a non-component controller (for example, a
 // store module that a state library or a context provider uses). The owner
-// calls dispose(). The observed JOIN (SDK 5.1+) fires when either collection
-// changes. Project the keys of each row (o._id AS orderId): on SDK 5.2.0,
+// calls dispose(). The observed JOIN fires when either collection
+// changes. Project the keys of each row (o._id AS orderId): on SDK 5.3.1,
 // joined rows carry no _id of their own. Subscribe to both collections
 // separately.
 export class OpenOrdersWithCustomers {
@@ -155,7 +155,7 @@ export class OpenOrdersWithCustomers {
   }
 }
 
-// ✅ GOOD (scripts and tests, SDK 5.1+): `using` cancels the observer when the
+// ✅ GOOD (scripts and tests): `using` cancels the observer when the
 // block ends. In components, cancel in the effect's cleanup instead.
 export async function countOpenOrdersOnce(ditto) {
   const counts = [];

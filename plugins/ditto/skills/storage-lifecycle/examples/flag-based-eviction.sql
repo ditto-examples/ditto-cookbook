@@ -1,4 +1,4 @@
--- Ditto SDK 5.2.0 (every SDK)
+-- Ditto SDK 5.3.1 (every SDK)
 --
 -- Flag-based eviction: devices subscribe only to unflagged documents and
 -- evict the flagged ones.

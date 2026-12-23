@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0): Transaction anti-patterns
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1): Transaction anti-patterns
 //
 // Every function below is valid JavaScript. The problems appear at runtime,
 // and unlike Flutter, the JavaScript SDK does not throw for the first two:

@@ -1,6 +1,6 @@
 # Ditto Cookbook
 
-Knowledge, best practices, a review checklist, example code, and Claude Code Agent Skills for building offline-first applications with the [Ditto SDK](https://docs.ditto.live). Everything targets Ditto SDK 5.2. Flutter (Dart) is the primary platform, with notes for JavaScript, Swift, and Kotlin where they differ.
+Knowledge, best practices, a review checklist, example code, and Claude Code Agent Skills for building offline-first applications with the [Ditto SDK](https://docs.ditto.live). Everything targets Ditto SDK 5.3. Flutter (Dart) is the primary platform, with notes for JavaScript, Swift, and Kotlin where they differ.
 
 ## Contents
 

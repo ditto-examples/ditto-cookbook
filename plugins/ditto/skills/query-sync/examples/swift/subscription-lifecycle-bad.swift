@@ -1,4 +1,4 @@
-// Subscription anti-patterns for Ditto SDK 5.2.0 (Swift, DittoSwift 5.2.0, SwiftUI).
+// Subscription anti-patterns for Ditto SDK 5.3.1 (Swift, DittoSwift 5.3.1, SwiftUI).
 //
 // Every example compiles and runs, but wastes bandwidth and storage, churns
 // the mesh, or leaks subscriptions. The corrected versions are in

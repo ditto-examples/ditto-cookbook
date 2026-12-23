@@ -1,4 +1,4 @@
-// State management with Ditto observers for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// State management with Ditto observers for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // One store object owns each observer, keeps immutable snapshots of plain
 // values, notifies only when the visible data changed, and is disposed by its

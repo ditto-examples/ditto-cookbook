@@ -1,4 +1,4 @@
-// Attachments are immutable in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Attachments are immutable in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // An attachment never changes after newAttachment. To change a file, create a
 // new attachment and point the document's ATTACHMENT field at it; to remove

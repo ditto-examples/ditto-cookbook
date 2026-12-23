@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (JavaScript, @dittolive/ditto 5.2.0): Attachments are immutable
+// Ditto SDK 5.3 (JavaScript, @dittolive/ditto 5.3.1): Attachments are immutable
 //
 // Once created, an attachment's contents never change. To "edit" a file,
 // create a new attachment and point the document at it. The old blob becomes

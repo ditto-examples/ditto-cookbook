@@ -1,6 +1,6 @@
 # Data Modeling Advanced Patterns
 
-Less frequent patterns that complement [SKILL.md](../SKILL.md). Targets Ditto SDK 5.2.0 with the default `DQL_STRICT_MODE = false`. The source of truth is `§ Data Modeling` in the full guide (`../../guide/reference/best-practices/data-modeling.md`).
+Less frequent patterns that complement [SKILL.md](../SKILL.md). Targets Ditto SDK 5.3.1 with the default `DQL_STRICT_MODE = false`. The source of truth is `§ Data Modeling` in the full guide (`../../guide/reference/best-practices/data-modeling.md`).
 
 ## Table of Contents
 
@@ -86,9 +86,9 @@ Indexes, queries, and observers that read the same fields are not schema changes
 
 **✅ Prefer additive changes.** Old versions ignore unknown fields that hold new data; new versions must tolerate documents without the field (`MISSING`). Instead of changing a field's meaning or unit (`weight` from pounds to kilograms), add a new field (`weightKg`): it replaces the old one, so roll it out as in `§ A field that replaces another`.
 
-**❌ DON'T** change a field's type, remove it, or rename it without a versioning pattern. A change of CRDT type (for example, from a REGISTER to a MAP) leaves both values under the key, and statements with different declarations read different values: in testing with SDK 5.1.0 and 5.2.0, after an `UPDATE COLLECTION t (price MAP) SET price.amount = 25` of a REGISTER `price`, a `SELECT` that declared `price REGISTER` kept returning the old amount, also on another device. According to Ditto's documentation, an index on such a field can also return wrong results.
+**❌ DON'T** change a field's type, remove it, or rename it without a versioning pattern. A change of CRDT type (for example, from a REGISTER to a MAP) leaves both values under the key, and statements with different declarations read different values: in testing, after an `UPDATE COLLECTION t (price MAP) SET price.amount = 25` of a REGISTER `price`, a `SELECT` that declared `price REGISTER` kept returning the old amount, also on another device. According to Ditto's documentation, an index on such a field can also return wrong results.
 
-**Note (SDK 5.1.0 and 5.2.0)**: renaming in place (`SET quantity = qty UNSET qty`) loses old versions' edits without an error. In testing, an offline old version's `qty = 5` made before the rename merged into `{qty: null, quantity: 1}`; made after it, into `{qty: 5, quantity: 1}`, which the new version still read as 1. Add a new field and roll it out as in `§ A field that replaces another`, or version the documents (`§ Schema Evolution`).
+**Note (SDK 5.3.1)**: renaming in place (`SET quantity = qty UNSET qty`) loses old versions' edits without an error. In testing, an offline old version's `qty = 5` made before the rename merged into `{qty: null, quantity: 1}`; made after it, into `{qty: 5, quantity: 1}`, which the new version still read as 1. Add a new field and roll it out as in `§ A field that replaces another`, or version the documents (`§ Schema Evolution`).
 
 | | Version in a composite `_id` | New collection per version |
 |---|---|---|
@@ -118,7 +118,7 @@ Guide: `§ Schema Evolution`. Example: [composite-id-patterns.sql](../examples/c
 
 ## Pattern 4: Composite IDs and Display Numbers
 
-**ID values compare by type and exact value.** In testing with SDK 5.1.0 and 5.2.0, `1` and `'1'`, `'A'` and `'a'`, `'1'` and `' 1'`, and two Unicode forms of `'é'` (one code point, or `e` plus a combining accent) were different documents; Ditto does not normalize IDs. Use one ID type per collection, and normalize IDs built from user input (Unicode NFC, one letter case, trimmed) before use. `''` was accepted as an ID; `-0` was rejected as a float.
+**ID values compare by type and exact value.** In testing, `1` and `'1'`, `'A'` and `'a'`, `'1'` and `' 1'`, and two Unicode forms of `'é'` (one code point, or `e` plus a combining accent) were different documents; Ditto does not normalize IDs. Use one ID type per collection, and normalize IDs built from user input (Unicode NFC, one letter case, trimmed) before use. `''` was accepted as an ID; `-0` was rejected as a float.
 
 Permission rules are queries on `_id` and its subfields. A hierarchical composite `_id` grants access at any level (`"_id.region == 'eu'"`, `"_id.storeId == 'store-12'"` in the permission rules; see § Design `_id` for permission scoping for the rule format); the same subfields filter subscriptions and queries (`WHERE _id.storeId = :storeId`) and can be indexed. Key order inside a composite `_id` does not matter.
 
@@ -148,7 +148,7 @@ Guide: `§ IDs are immutable`. Example: [id-immutability-workaround.sql](../exam
 
 ## Pattern 6: Separate Collections with JOIN
 
-When the decision guide in SKILL.md Rule 6 calls for a separate collection, create an index on the inner collection's join key and JOIN locally **(SDK 5.1+)**:
+When the decision guide in SKILL.md Rule 6 calls for a separate collection, create an index on the inner collection's join key and JOIN locally:
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_orderItems_orderId ON orderItems (orderId)
@@ -187,4 +187,4 @@ SELECT * FROM orderItems WHERE storeId = :storeId
 SELECT * FROM products
 ```
 
-Guide: `§ Relationships: Embedding, Separate Collections, and JOIN`, `§ Joining Collections (SDK 5.1+)`. Example: [foreign-key-join.sql](../examples/foreign-key-join.sql).
+Guide: `§ Relationships: Embedding, Separate Collections, and JOIN`, `§ Joining Collections`. Example: [foreign-key-join.sql](../examples/foreign-key-join.sql).

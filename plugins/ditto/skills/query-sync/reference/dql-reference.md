@@ -1,4 +1,4 @@
-# DQL Reference for Queries and Writes (SDK 5.2)
+# DQL Reference for Queries and Writes (SDK 5.3.1)
 
 Detailed rules behind the patterns in [SKILL.md](../SKILL.md). Extracted from the guide sections `§ DQL Fundamentals`, `§ Reading Data with SELECT`, and `§ Writing Data`.
 
@@ -12,10 +12,10 @@ Detailed rules behind the patterns in [SKILL.md](../SKILL.md). Extracted from th
 - [Projections, DISTINCT, and Aggregates](#projections-distinct-and-aggregates)
 - [GROUP BY and HAVING](#group-by-and-having)
 - [ORDER BY, LIMIT, and OFFSET](#order-by-limit-and-offset)
-- [JOIN (SDK 5.1+)](#join-sdk-51)
+- [JOIN](#join)
 - [INSERT and ON ID CONFLICT](#insert-and-on-id-conflict)
 - [UPDATE](#update)
-- [RETURNING (SDK 5.1+)](#returning-sdk-51)
+- [RETURNING](#returning)
 - [DELETE and EVICT](#delete-and-evict)
 
 ---
@@ -24,11 +24,11 @@ Detailed rules behind the patterns in [SKILL.md](../SKILL.md). Extracted from th
 
 | Statement | Purpose |
 |---|---|
-| `SELECT` | Read documents: projections, aggregates, `GROUP BY`, `ORDER BY`, `LIMIT`, `JOIN` (SDK 5.1+) |
+| `SELECT` | Read documents: projections, aggregates, `GROUP BY`, `ORDER BY`, `LIMIT`, `JOIN` |
 | `INSERT` | Create documents, upsert with `ON ID CONFLICT`, seed defaults with `INITIAL DOCUMENTS` |
 | `UPDATE` | Change fields with `SET` / `UNSET`, counters with `APPLY` |
 | `DELETE` / `EVICT` | Delete everywhere (tombstone) / remove from this device only |
-| `CREATE INDEX` / `DROP INDEX`, `EXPLAIN`, `PROFILE`; `ADVISE` (SDK 5.1+) | Indexing and diagnostics |
+| `CREATE INDEX` / `DROP INDEX`, `EXPLAIN`, `PROFILE`; `ADVISE` | Indexing and diagnostics |
 | `ALTER SYSTEM` / `SHOW` | Runtime system parameters |
 
 There is no statement to create or drop a collection: a collection exists as soon as a document is written to it.
@@ -45,7 +45,7 @@ There is no statement to create or drop a collection: a collection exists as soo
 | Literal | Syntax | Notes |
 |---|---|---|
 | String | `'open'` or `"open"` | Both quote styles delimit strings; double quotes never refer to a field |
-| Escapes | `'it\'s'`, `'line1\nline2'` | JSON escapes in both quote styles; `'it''s'` is a syntax error; a literal backslash is `\\`. Changed in 5.1.0: on 5.0.x, `''` escaped a quote and backslashes were literal |
+| Escapes | `'it\'s'`, `'line1\nline2'` | JSON escapes in both quote styles; `'it''s'` works as well; a literal backslash is `\\` |
 | Identifier | `` `my field` `` | Backticks quote names with special characters or reserved words. Names are case-sensitive: `Orders` and `orders` are different collections |
 | Number | `42`, `2.5`, `1e3`, `0xFF` | `5 / 2` is `2`; `5.0 / 2` is `2.5`; `1 / 0` and `1 % 0` are MISSING, not an error |
 | Boolean / null | `true`, `FALSE`, `null` | Case-insensitive |
@@ -56,7 +56,7 @@ SELECT 'it\'s' AS a, "double quoted" AS b, `my field` AS c, 0xFF AS d
 FROM orders
 ```
 
-- Ditto's DQL reference reserves keywords such as `COLLECTION`, `ORDER`, `SELECT`, `VALUE`, and `ALL` and says to quote identifiers equal to them. The SDKs enforce it only for some: `SELECT * FROM collection` is a parser error, while `order`, `select`, `from`, `where`, `value`, and `all` worked as bare collection and field names in our testing with SDK 5.1.0 and 5.2.0. Follow the documented rule. A bare `true`, `false`, or `null` is always the literal value, never a field. Choose non-reserved names, or quote with backticks.
+- Ditto's DQL reference reserves keywords such as `COLLECTION`, `ORDER`, `SELECT`, `VALUE`, and `ALL` and says to quote identifiers equal to them. The SDKs enforce it only for some: `SELECT * FROM collection` is a parser error, while `order`, `select`, `from`, `where`, `value`, and `all` worked as bare collection and field names in our testing. Follow the documented rule. A bare `true`, `false`, or `null` is always the literal value, never a field. Choose non-reserved names, or quote with backticks.
 - Comments: `-- line` and `/* block */`. Comments starting with `/*+` or `--+` are query directives.
 
 ## MISSING and NULL
@@ -93,7 +93,7 @@ Related behavior:
 | A single value instead of an array | `status IN :statuses` with `'open'` | ❌ Matches nothing, without an error (an empty array also returns no rows) |
 | Equality with an array parameter | `status = :statuses` | ❌ Compares with the whole array |
 
-> **Note (SDK 5.1.0 and 5.2.0):** `ANY ... SATISFIES ... END` in a `WHERE` clause that iterates over a parameter or literal array returns no rows. Use `status IN :statuses` (or `array_contains(:statuses, status)`). The bug (new in 5.1.0, not fixed in 5.2.0) affects local queries and observers; a subscription with the same predicate syncs correctly. `ANY` and `EVERY` over a document's own array field work in `WHERE`; on SDK 5.1.0, only when the condition checks a single property (a condition on several properties of an element matches every document; see `§ Known Issues in SDK 5.1.0`).
+`ANY` and `EVERY ... SATISFIES ... END` also work in `WHERE`, over a document's own array field and over a parameter or literal array. For plain membership, `status IN :statuses` is simpler and can use an index.
 
 | `USE IDS` form | Behavior |
 |---|---|
@@ -108,7 +108,7 @@ SELECT * FROM orders USE IDS 'order-1', 'order-2'
 SELECT * FROM orders USE IDS LIST :ids
 ```
 
-`WHERE _id = :id` and `WHERE _id IN :ids` are also planned as direct ID lookups and are the simplest choice. For `DELETE` and `EVICT`, prefer the `WHERE` form as long as any device runs SDK 5.1.0, where `USE IDS` without a `WHERE` predicate removes nothing.
+`WHERE _id = :id` and `WHERE _id IN :ids` are also planned as direct ID lookups and are the simplest choice.
 
 ## Projections, DISTINCT, and Aggregates
 
@@ -178,7 +178,7 @@ WHERE coalesce(isDeleted, false) = false
 ORDER BY CASE WHEN priority = 'urgent' THEN 0 ELSE 1 END, dueAt, _id
 ```
 
-## JOIN (SDK 5.1+)
+## JOIN
 
 | Join | Rows returned | Unmatched side |
 |---|---|---|
@@ -221,7 +221,7 @@ Restrictions:
 - Rejected by `registerSubscription` (`Unsupported feature: Joining`); not supported on Ditto Server.
 - A later `RIGHT JOIN` fails; a `RIGHT JOIN` is rewritten as a `LEFT JOIN` with sides swapped, so the left collection becomes the inner side and needs the index.
 - At most 10 joins per statement by default (directive `#max_joins`).
-- Observers accept joins and deliver a new result when a change in any joined collection changes the joined rows; on 5.1.0 rows carried a composite `_id`, but on 5.2.0 they did not in testing (except with Flutter's `registerObserver`), so project the row keys yourself (`o._id AS orderId`) when you diff.
+- Observers accept joins and deliver a new result when a change in any joined collection changes the joined rows; the rows have no `_id` of their own (except with Flutter's `registerObserver`), so project the row keys yourself (`o._id AS orderId`) when you diff.
 
 Embedding remains the default modeling choice; see `§ Relationships: Embedding, Separate Collections, and JOIN`.
 
@@ -238,12 +238,12 @@ Embedding remains the default modeling choice; see `§ Relationships: Embedding,
 - No `INSERT` policy removes fields; use `UNSET`.
 - Do not upsert a document that contains a `COUNTER` field: the value restarts the counter and discards increments not yet received, also with `DO UPDATE_LOCAL_DIFF` (`§ Writing documents that contain counters`).
 - `INSERT INTO c INITIAL DOCUMENTS (:doc)` inserts only if no document with that `_id` exists locally (no error otherwise). It cannot be combined with `ON ID CONFLICT`. It does not keep data off the network; subscriptions decide that. Use it to create a document with a counter on each device.
-- `INSERT ... SELECT` (SDK 5.1+): each result row becomes a document; projection aliases become field names; a projected `_id` is used as the document ID. Do not wrap the `SELECT` in parentheses or `DOCUMENTS (...)`. Declare `COUNTER` and `ATTACHMENT` fields on both sides (`INSERT INTO COLLECTION archive (n COUNTER, file ATTACHMENT) SELECT * FROM COLLECTION src (n COUNTER, file ATTACHMENT)`); otherwise counters are copied as plain numbers and attachments as maps that cannot be fetched (SDK 5.1.0 and 5.2.0).
-- Long ID lists: `WHERE _id IN :ids` re-checks each found document against the list, so 10,000 IDs took about 0.7 s against 17 to 65 ms with `USE IDS LIST :ids` (SDK 5.1.0 and 5.2.0, in testing). Above about 1,000 IDs, read or `UPDATE` with `USE IDS LIST :ids`, or split into chunks of 1,000; for `DELETE` and `EVICT` while devices run 5.1.0, split `IN :ids` (`§ USE IDS`).
+- `INSERT ... SELECT`: each result row becomes a document; projection aliases become field names; a projected `_id` is used as the document ID. Do not wrap the `SELECT` in parentheses or `DOCUMENTS (...)`. Declare `COUNTER` and `ATTACHMENT` fields on both sides (`INSERT INTO COLLECTION archive (n COUNTER, file ATTACHMENT) SELECT * FROM COLLECTION src (n COUNTER, file ATTACHMENT)`); otherwise counters are copied as plain numbers and attachments as maps that cannot be fetched.
+- Long ID lists: `WHERE _id IN :ids` re-checks each found document against the list, so 10,000 IDs took about 1.1 s against 17 to 18 ms with `USE IDS LIST :ids` (in testing). Above about 1,000 IDs, read or `UPDATE` with `USE IDS LIST :ids`, or split into chunks of 1,000 (`§ USE IDS`).
 - Integers and floats are equal in `WHERE` but separate values in `GROUP BY` and `DISTINCT` (`1` and `1.0` formed two groups in testing); keep one numeric type per field or group by `cast(n AS float)`.
-- Rows with equal sort keys came back in ascending `_id` order on 5.1+ (also with `DESC`), which is not documented; SDK 5.0 used another order without an index. Always add a tie-breaker, with the same direction as the sort key if ties should reverse.
-- Collections cannot be dropped, and on 5.1+ the first write to a new collection slowed down as collections accumulated (about 20 ms with 1,000) while each took 15 to 17 KB of disk; partition one collection by `_id` or a field instead of creating one per user, tenant, or day (`§ DQL Fundamentals`).
-- Pass alternatives as `IN :values`, not as `OR` chains built in code: a condition wrapping each term in another pair of parentheses failed at 100 levels (`DQL parser error: recursion limit exceeded`), and long `OR` chains crashed 5.1.0.
+- Rows with equal sort keys came back in ascending `_id` order (also with `DESC`), which is not documented. Always add a tie-breaker, with the same direction as the sort key if ties should reverse.
+- Collections cannot be dropped, and the first write to a new collection slowed down as collections accumulated (about 25 to 29 ms near 1,000) while each took about 17 KB of disk; partition one collection by `_id` or a field instead of creating one per user, tenant, or day (`§ DQL Fundamentals`).
+- Pass alternatives as `IN :values`, not as `OR` chains built in code: a condition wrapping each term in another pair of parentheses failed at 100 levels (`DQL parser error: recursion limit exceeded`).
 
 ```sql
 -- Copy closed orders into an archive collection; safe to re-run
@@ -264,7 +264,7 @@ UPDATE collection [USE IDS ...]
 ```
 
 - At least one of `APPLY`, `SET`, `UNSET`, in this order: `APPLY` before `SET`, and `UNSET` after `SET`. Without `WHERE`, every document in the collection is updated, without a warning. Counters: see `§ Counters`.
-- Missing intermediate objects in nested `SET` paths are created. If `a` holds a string, number, array, or `null`, `SET a.b = 1` replaces it with `{"b": 1}` without an error (in our testing with SDK 5.1.0 and 5.2.0).
+- Missing intermediate objects in nested `SET` paths are created. If `a` holds a string, number, array, or `null`, `SET a.b = 1` replaces it with `{"b": 1}` without an error (in our testing).
 - Errors: `SET _id = ...` (``The document id `_id` cannot be modified``); the same path twice (`More than one modification specified for the path ...`); `SET items[0] = ...` (syntax error; replace the array or use a map keyed by ID).
 - An `UPDATE` that writes the current value is still a mutation: it appears in `mutatedDocumentIDs()` and can wake observers. Skip unchanged documents in `WHERE` (`coalesce(status, :none) != :status`).
 
@@ -279,7 +279,7 @@ With the default `DQL_STRICT_MODE = false`, objects are CRDT maps and assignment
 
 With `UNSET` and `SET`, the field is still a map, so a nested edit that another device made at the same time can merge into the new object. Only a `REGISTER` declaration guarantees that concurrent edits never mix two versions; see `§ Strict Mode`.
 
-## RETURNING (SDK 5.1+)
+## RETURNING
 
 Use `RETURNING` instead of "write, then query again", and to capture deleted content (`DELETE ... RETURNING *`). Example: `UPDATE orders SET status = :status WHERE _id IN :ids AND status = :expected RETURNING _id, status`; more in [dql-writes.sql](../examples/dql-writes.sql).
 
@@ -303,7 +303,7 @@ DELETE FROM sessions WHERE expiresAt < :now RETURNING COUNT(*) AS removed
 | `DELETE FROM c WHERE ...` | Deletes on all peers; leaves a tombstone that syncs the deletion |
 | `EVICT FROM c WHERE ...` | Removes from this device only; can sync back while a matching subscription is active |
 
-To select documents by ID, use `WHERE _id = :id` or `WHERE _id IN :ids`; it is planned as an ID lookup and works on every release. On SDK 5.1.0, `DELETE` or `EVICT` with `USE IDS` and no `WHERE` predicate (no `WHERE` clause, or `WHERE true`) completes without an error but removes nothing (`§ Known Issues in SDK 5.1.0`).
+To select documents by ID, use `WHERE _id = :id` or `WHERE _id IN :ids`; it is planned as an ID lookup.
 
 **❌ DON'T** build the `WHERE` clause of a `DELETE`, `EVICT`, or `UPDATE` from optional filters in a way that can leave it empty: without `WHERE`, the statement changes every document in the collection, and nothing warns. Write one fixed statement per case.
 

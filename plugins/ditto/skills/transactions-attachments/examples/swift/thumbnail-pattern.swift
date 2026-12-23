@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Swift, DittoSwift 5.2.0, SwiftUI): Thumbnail pattern
+// Ditto SDK 5.3 (Swift, DittoSwift 5.3.1, SwiftUI): Thumbnail pattern
 //
 // Guide: § Thumbnail Pattern, § Attachments in Swift
 //

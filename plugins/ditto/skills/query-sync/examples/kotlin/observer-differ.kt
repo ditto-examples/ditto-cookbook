@@ -1,4 +1,4 @@
-// Diffing observer results with DittoDiff in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Diffing observer results with DittoDiff in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Pass a lambda with two parameters to registerObserver, collect, or observe,
 // and the SDK passes a DittoDiff against the previous result of the same

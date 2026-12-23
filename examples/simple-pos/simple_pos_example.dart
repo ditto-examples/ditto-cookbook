@@ -1,5 +1,5 @@
 // ============================================================================
-// Simple POS Example - Ditto SDK 5.2 for Flutter (ditto_live 5.2.0)
+// Simple POS Example - Ditto SDK 5.3 for Flutter (ditto_live 5.3.1)
 // ============================================================================
 //
 // A minimal Point-of-Sale (POS) and Kitchen Display System (KDS) for one
@@ -189,12 +189,10 @@ class PosService {
     // The in-browser store on Flutter Web does not support indexes.
     if (kIsWeb) return;
     try {
-      // Composite index (SDK 5.1+): equality on storeId, range and sort on
+      // Composite index: equality on storeId, range and sort on
       // createdAt. Used by the recent-orders query and the KDS observer.
-      // On SDK 5.1.0, an index that mixes ASC and DESC keys returns results
-      // in the wrong order; on that release, use (storeId, createdAt).
       await ditto.store.execute(
-        'CREATE INDEX IF NOT EXISTS idx_orders_storeId_createdAt ' // ditto-scan: ignore[composite-index-mixed-direction] (SDK 5.2.0)
+        'CREATE INDEX IF NOT EXISTS idx_orders_storeId_createdAt '
         'ON orders (storeId, createdAt DESC)',
       );
       await ditto.store.execute(

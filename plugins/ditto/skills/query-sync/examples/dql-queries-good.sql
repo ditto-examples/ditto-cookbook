@@ -1,8 +1,8 @@
--- Recommended DQL read patterns for Ditto SDK 5.2.0 (every SDK).
+-- Recommended DQL read patterns for Ditto SDK 5.3.1 (every SDK).
 --
 -- Covers: parameters, membership filters, quoted object keys, MISSING/NULL,
 -- ORDER BY / LIMIT / keyset pagination, projections, aggregates, GROUP BY,
--- and JOIN (SDK 5.1+) with an index on the inner collection.
+-- and JOIN with an index on the inner collection.
 --
 -- All statements read the local store only. Subscriptions decide which
 -- documents are on the device (see subscription-lifecycle-good in
@@ -11,7 +11,7 @@
 --
 -- Guide: § Parameters and Literals, § MISSING and NULL,
 --   § Filtering by Membership, § Reading Data with SELECT,
---   § Joining Collections (SDK 5.1+)
+--   § Joining Collections
 
 -- ---------------------------------------------------------------------------
 -- Parameters
@@ -119,7 +119,7 @@ ORDER BY day
 SELECT DISTINCT status FROM orders ORDER BY status
 
 -- ---------------------------------------------------------------------------
--- JOIN (SDK 5.1+)
+-- JOIN
 -- ---------------------------------------------------------------------------
 
 -- ✅ GOOD: Create the index the join needs once per launch, at startup.

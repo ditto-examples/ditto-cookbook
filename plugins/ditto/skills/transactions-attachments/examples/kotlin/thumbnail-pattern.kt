@@ -1,4 +1,4 @@
-// Thumbnails and full-size images in Ditto SDK 5.2.0 (Kotlin, com.ditto:ditto-kotlin 5.2.0, Android).
+// Thumbnails and full-size images in Ditto SDK 5.3.1 (Kotlin, com.ditto:ditto-kotlin 5.3.1, Android).
 //
 // Store a small thumbnail and the full-size image as two attachments of the
 // same document. List rows fetch only the thumbnail; the full-size image is

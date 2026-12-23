@@ -1,4 +1,4 @@
-// Handling QueryResult and QueryResultItem in Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0).
+// Handling QueryResult and QueryResultItem in Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1).
 //
 // Rules:
 // - result.items is an array of QueryResultItem. item.value decodes the row on

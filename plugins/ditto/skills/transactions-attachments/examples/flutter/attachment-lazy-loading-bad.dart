@@ -1,4 +1,4 @@
-// Ditto SDK 5.2 (Flutter, ditto_live 5.2.0): Attachment loading anti-patterns
+// Ditto SDK 5.3 (Flutter, ditto_live 5.3.1): Attachment loading anti-patterns
 //
 // Guide: § Fetching Attachments
 //

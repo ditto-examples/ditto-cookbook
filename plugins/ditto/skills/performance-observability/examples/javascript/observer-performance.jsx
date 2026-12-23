@@ -1,4 +1,4 @@
-// Store observer performance for Ditto SDK 5.2.0 (JavaScript, @dittolive/ditto 5.2.0, React 19).
+// Store observer performance for Ditto SDK 5.3.1 (JavaScript, @dittolive/ditto 5.3.1, React 19).
 //
 // - Register observers in an effect or a service, never during render, and
 //   cancel them in the cleanup. React's Strict Mode runs effects twice in
